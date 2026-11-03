@@ -26,10 +26,15 @@ mkdir -p "$out"
 xcodebuild -project Shortcake.xcodeproj -scheme Shortcake -configuration Release \
     -derivedDataPath "$out/derived" \
     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" DEVELOPMENT_TEAM="$team" \
-    OTHER_CODE_SIGN_FLAGS="--timestamp" \
+    OTHER_CODE_SIGN_FLAGS="--timestamp" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
     build | grep -E "error|warning:|BUILD" || true
 app="$out/derived/Build/Products/Release/Shortcake.app"
 codesign --verify --strict --verbose=2 "$app"
+# Apple rejects apps that still allow a debugger to attach (Xcode adds this by default).
+if codesign -d --entitlements - "$app" 2>/dev/null | grep -q "get-task-allow"; then
+    echo "The app still has the get-task-allow (debugging) entitlement; notarization would fail."
+    exit 1
+fi
 
 echo "==> Packaging"
 stage="$out/stage"
@@ -41,7 +46,13 @@ hdiutil create -volname "Shortcake $version" -srcfolder "$stage" -ov -format UDZ
 codesign --sign "$identity" --timestamp "$dmg"
 
 echo "==> Notarizing (usually a few minutes)"
-xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait
+result=$(xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait --output-format json)
+status=$(plutil -extract status raw -o - - <<< "$result")
+if [ "$status" != "Accepted" ]; then
+    echo "Notarization result: $status. Apple's report:"
+    xcrun notarytool log "$(plutil -extract id raw -o - - <<< "$result")" --keychain-profile "$profile"
+    exit 1
+fi
 xcrun stapler staple "$dmg"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
 
