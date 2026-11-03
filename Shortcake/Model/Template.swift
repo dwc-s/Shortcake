@@ -22,26 +22,35 @@ struct TemplateContext {
 
 /// Parses and resolves fill-ins: {date}, {date:FORMAT}, {time}, {time:FORMAT},
 /// {clipboard}, {cursor} and {input:Label}. Anything else in braces is left alone,
-/// so code snippets like `if (x) { }` are safe.
+/// so code snippets like `if (x) { }` are safe. A backslash keeps a fill-in as
+/// plain text: \{date} gives "{date}", and \\{date} gives a backslash and the date.
 enum Template {
     struct Token {
+        /// The fill-in, including any backslashes right before it.
         var range: Range<String.Index>
         var kind: String
         var argument: String?
+        /// Backslashes right before the brace. Each pair stands for one backslash
+        /// in the result; an odd one left over makes the fill-in plain text.
+        var backslashes: Int
+
+        var isEscaped: Bool { backslashes % 2 == 1 }
     }
 
     static func tokens(in text: String) -> [Token] {
-        let regex = /\{(date|time|clipboard|cursor|input)(?::([^{}]*))?\}/.ignoresCase()
+        let regex = /(\\*)\{(date|time|clipboard|cursor|input)(?::([^{}]*))?\}/.ignoresCase()
         return text.matches(of: regex).map { match in
-            let argument = match.output.2.map { String($0) }
-            return Token(range: match.range, kind: match.output.1.lowercased(), argument: argument)
+            let argument = match.output.3.map { String($0) }
+            return Token(
+                range: match.range, kind: match.output.2.lowercased(), argument: argument,
+                backslashes: match.output.1.count)
         }
     }
 
     /// The distinct {input:…} labels, in the order they first appear.
     static func inputLabels(in text: String) -> [String] {
         var seen: [String] = []
-        for token in tokens(in: text) where token.kind == "input" {
+        for token in tokens(in: text) where token.kind == "input" && !token.isEscaped {
             let label = inputLabel(token.argument)
             if !seen.contains(label) { seen.append(label) }
         }
@@ -64,6 +73,13 @@ enum Template {
         var index = text.startIndex
         for token in tokens(in: text) {
             append(String(text[index..<token.range.lowerBound]))
+            index = token.range.upperBound
+            append(String(repeating: "\\", count: token.backslashes / 2))
+            let fillIn = String(text[token.range].dropFirst(token.backslashes))
+            if token.isEscaped {
+                append(fillIn)
+                continue
+            }
             switch token.kind {
             case "date":
                 append(format(context.date, token.argument, fallback: context.dateFormat))
@@ -76,9 +92,8 @@ enum Template {
             case "input":
                 append(context.inputs[inputLabel(token.argument)] ?? "")
             default:
-                append(String(text[token.range]))
+                append(fillIn)
             }
-            index = token.range.upperBound
         }
         append(String(text[index...]))
         return RenderedText(beforeCursor: before, afterCursor: after, hasCursor: hasCursor)

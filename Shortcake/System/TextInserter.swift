@@ -52,7 +52,9 @@ final class TextInserter {
         }
     }
 
-    /// Types short text character by character. Used for undo, where it's just the abbreviation.
+    /// Types short text character by character. Used to give back a word-ending
+    /// character we held back; anything longer is pasted, so the app's autocorrect
+    /// and text replacements leave it alone.
     func type(_ text: String) {
         for character in text {
             let units = Array(String(character).utf16)

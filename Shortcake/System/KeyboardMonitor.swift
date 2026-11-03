@@ -216,10 +216,16 @@ final class KeyboardMonitor {
 
     // MARK: Expansion
 
+    /// Expands (or, after a backslash, un-escapes) the abbreviation the buffer ends with.
+    /// Returns true if it did, in which case the runner replays the word-ending key.
     private func expandIfMatched(ending: WordEnd) -> Bool {
         guard let match = AbbreviationMatcher.match(in: buffer, entries: controller.store.abbreviationEntries)
         else { return false }
-        startExpansion(match, ending: ending)
+        if match.isEscaped {
+            controller.runner.removeEscape(match, ending: ending)
+        } else {
+            startExpansion(match, ending: ending)
+        }
         return true
     }
 

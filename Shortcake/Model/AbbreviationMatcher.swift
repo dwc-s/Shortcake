@@ -15,6 +15,9 @@ struct AbbreviationMatch {
     var typed: String
     /// The saved abbreviation it matched, e.g. "btwn".
     var abbreviation: String
+    /// Typed right after a backslash (\btwn), which means "don't expand this one":
+    /// the backslash comes out and the abbreviation stays as typed.
+    var isEscaped = false
 }
 
 /// Macros whose abbreviation starts with the word being typed, for the suggestion list.
@@ -88,7 +91,8 @@ enum AbbreviationMatcher {
     /// `entries` must be sorted longest first (see `entries(for:)`). Matching ignores
     /// case, but an exact-case match wins a tie. An abbreviation that starts with a
     /// letter or digit only matches as a whole word; one that starts with a symbol
-    /// (like ";sig") matches anywhere.
+    /// (like ";sig") matches anywhere. A match right after a backslash is still
+    /// returned, marked `isEscaped`.
     static func match(in buffer: String, entries: [AbbreviationEntry]) -> AbbreviationMatch? {
         var best: AbbreviationMatch?
         for entry in entries {
@@ -99,13 +103,13 @@ enum AbbreviationMatcher {
             let typed = String(buffer.suffix(abbreviation.count))
             guard typed.compare(abbreviation, options: .caseInsensitive) == .orderedSame else { continue }
 
-            if startsWithWordCharacter(abbreviation),
-               let previous = buffer.dropLast(abbreviation.count).last,
-               isWordCharacter(previous) {
+            let previous = buffer.dropLast(abbreviation.count).last
+            if startsWithWordCharacter(abbreviation), let previous, isWordCharacter(previous) {
                 continue // part of a longer word
             }
 
-            let match = AbbreviationMatch(macro: entry.macro, typed: typed, abbreviation: abbreviation)
+            let match = AbbreviationMatch(
+                macro: entry.macro, typed: typed, abbreviation: abbreviation, isEscaped: previous == escapeCharacter)
             if typed == abbreviation { return match }
             if best == nil { best = match }
         }
@@ -114,7 +118,8 @@ enum AbbreviationMatcher {
 
     /// Macros whose abbreviation starts with the word being typed (at least
     /// `minimumLength` characters), best first. The same whole-word rule as `match`
-    /// applies. Returns nil when nothing matches.
+    /// applies, and nothing is suggested right after a backslash. Returns nil when
+    /// nothing matches.
     static func suggestions(
         for buffer: String, entries: [AbbreviationEntry], minimumLength: Int = 2, limit: Int = 8
     ) -> SuggestionList? {
@@ -124,6 +129,7 @@ enum AbbreviationMatcher {
         for start in word.indices {
             let typed = String(word[start...])
             guard typed.count >= minimumLength else { break }
+            if start > 0, word[start - 1] == escapeCharacter { continue }
             let startsWord = start == 0 || !isWordCharacter(word[start - 1])
 
             var seen = Set<UUID>()
@@ -144,6 +150,9 @@ enum AbbreviationMatcher {
         }
         return nil
     }
+
+    /// Typed before an abbreviation to keep it from expanding.
+    static let escapeCharacter: Character = "\\"
 
     /// Characters that end a word and can fire an abbreviation.
     static func isWordEnd(_ character: Character) -> Bool {

@@ -10,7 +10,12 @@ struct MacroDetailView: View {
     @Environment(AppController.self) private var controller
     @State private var editorProxy = TextEditorProxy()
     @State private var showingFillInHelp = false
-    @FocusState private var focusedAbbreviation: Int?
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case name
+        case abbreviation(Int)
+    }
 
     private var store: MacroStore { controller.store }
     private var macro: Macro? { store.macro(macroID) }
@@ -20,6 +25,11 @@ struct MacroDetailView: View {
             Form {
                 Section {
                     TextField("Name", text: field(\.name, ""), prompt: Text("Optional"))
+                        .labelsHidden()
+                        .font(.body.monospaced())
+                        .focused($focusedField, equals: .name)
+                } header: {
+                    Text("Name")
                 }
 
                 Section {
@@ -31,7 +41,7 @@ struct MacroDetailView: View {
                                 .labelsHidden()
                                 .font(.body.monospaced())
                                 .autocorrectionDisabled()
-                                .focused($focusedAbbreviation, equals: index)
+                                .focused($focusedField, equals: .abbreviation(index))
                             Button {
                                 removeAbbreviation(at: index)
                             } label: {
@@ -53,7 +63,10 @@ struct MacroDetailView: View {
                 } header: {
                     Text("Abbreviations")
                 } footer: {
-                    Text("Type any of these, then Space, Tab, Return or punctuation, and it's replaced with the text below.")
+                    // A String, not a literal: Text would read a literal as Markdown,
+                    // where a backslash before punctuation (\;sig) disappears.
+                    let escaped = "\\" + (macro.activeAbbreviations.first ?? "btwn")
+                    Text("Type any of these, then Space, Tab, Return or punctuation, and it's replaced with the text below. Type a backslash first (\(escaped)) to leave it as it is." as String)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -106,10 +119,11 @@ struct MacroDetailView: View {
             }
             .formStyle(.grouped)
             .onAppear {
-                // A macro just made with + starts with the cursor in its first abbreviation box.
+                // A macro just made with + starts with the cursor in its Name box, with
+                // "New Macro" selected so typing replaces it.
                 guard controller.macroToFocus == macroID else { return }
                 controller.macroToFocus = nil
-                DispatchQueue.main.async { focusedAbbreviation = 0 }
+                DispatchQueue.main.async { focusedField = .name }
             }
         }
     }
@@ -138,11 +152,11 @@ struct MacroDetailView: View {
     private func addAbbreviation() {
         let newIndex = macro?.abbreviations.count ?? 0
         store.updateMacro(macroID) { $0.abbreviations.append("") }
-        DispatchQueue.main.async { focusedAbbreviation = newIndex }
+        DispatchQueue.main.async { focusedField = .abbreviation(newIndex) }
     }
 
     private func removeAbbreviation(at index: Int) {
-        focusedAbbreviation = nil
+        focusedField = nil
         store.updateMacro(macroID) { macro in
             if macro.abbreviations.indices.contains(index) { macro.abbreviations.remove(at: index) }
         }

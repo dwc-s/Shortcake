@@ -51,6 +51,22 @@ final class MacroRunner {
         }
     }
 
+    /// \btwn + Space: takes out the backslash and leaves the abbreviation as typed.
+    /// The word-ending key was held back and is replayed here.
+    func removeEscape(_ match: AbbreviationMatch, ending: WordEnd) {
+        enqueue { [self] in
+            inserter.deleteBackward(match.typed.count + 1)
+            // Pasted, not typed: typing "bw " again would let the app's own autocorrect
+            // or a macOS text replacement for the same abbreviation change it after all.
+            if case .character(let character) = ending {
+                inserter.paste(match.typed + String(character))
+            } else {
+                inserter.paste(match.typed)
+                deliver(ending)
+            }
+        }
+    }
+
     /// Runs a macro from its keyboard shortcut.
     func runFromShortcut(_ macro: Macro) {
         guard checkPermission() else { return }
@@ -72,7 +88,9 @@ final class MacroRunner {
     func undo(_ record: UndoRecord) {
         enqueue { [self] in
             inserter.deleteBackward(record.insertedCount)
-            inserter.type(record.original)
+            // Pasted for the same reason as in removeEscape: typed back in, "bw " could
+            // be re-expanded by a macOS text replacement for the same abbreviation.
+            inserter.paste(record.original)
         }
     }
 
