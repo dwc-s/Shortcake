@@ -1,0 +1,128 @@
+import AppKit
+
+/// Runs macros: fills in the template, asks for any {input:…} values, then types the result.
+/// Jobs run one at a time, in the order they were triggered.
+final class MacroRunner {
+    private unowned let controller: AppController
+    private let inserter = TextInserter()
+    private var tail: Task<Void, Never>?
+
+    init(controller: AppController) {
+        self.controller = controller
+    }
+
+    /// Replaces a typed abbreviation. The word-ending key was held back and is replayed here.
+    func expand(_ match: AbbreviationMatch, ending: WordEnd, onUndoable: @escaping (UndoRecord) -> Void) {
+        enqueue { [self] in
+            guard let rendered = await render(match.macro) else {
+                deliver(ending) // cancelled: give back the key the user pressed
+                return
+            }
+            let text = CaseStyle.from(typed: match.typed, saved: match.macro.abbreviation).apply(to: rendered)
+
+            inserter.deleteBackward(match.typed.count)
+            var pasted = text.full
+            if case .character(let character) = ending { pasted.append(character) }
+            inserter.paste(pasted)
+
+            if text.hasCursor {
+                // A Return or Tab after a {cursor} macro is dropped: you're about to type inside it.
+                let endingLength = if case .character = ending { 1 } else { 0 }
+                inserter.moveLeft(text.afterCursor.count + endingLength)
+            } else if case .key(let event) = ending {
+                inserter.repost(event)
+            }
+            playSound()
+
+            if case .character(let character) = ending, !text.hasCursor {
+                onUndoable(UndoRecord(insertedCount: pasted.count, original: match.typed + String(character)))
+            }
+        }
+    }
+
+    /// Runs a macro from its keyboard shortcut.
+    func runFromShortcut(_ macro: Macro) {
+        guard checkPermission() else { return }
+        enqueue { [self] in
+            await inserter.waitForModifierRelease()
+            await insert(macro)
+        }
+    }
+
+    /// Runs a macro picked in quick search, once focus is back in the original app.
+    func runFromSearch(_ macro: Macro) {
+        guard checkPermission() else { return }
+        enqueue { [self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            await insert(macro)
+        }
+    }
+
+    func undo(_ record: UndoRecord) {
+        enqueue { [self] in
+            inserter.deleteBackward(record.insertedCount)
+            inserter.type(record.original)
+        }
+    }
+
+    // MARK: Helpers
+
+    private func enqueue(_ job: @escaping () async -> Void) {
+        let previous = tail
+        tail = Task {
+            await previous?.value
+            await job()
+        }
+    }
+
+    private func insert(_ macro: Macro) async {
+        guard let text = await render(macro) else { return }
+        inserter.paste(text.full)
+        if text.hasCursor { inserter.moveLeft(text.afterCursor.count) }
+        playSound()
+    }
+
+    /// Puts back the user's clipboard right away if one of our pastes is still on it.
+    func restoreClipboardNow() {
+        inserter.restoreClipboard()
+    }
+
+    /// Resolves fill-ins. Returns nil if the user cancels the {input:…} prompt.
+    private func render(_ macro: Macro) async -> RenderedText? {
+        var inputs: [String: String] = [:]
+        let labels = Template.inputLabels(in: macro.text)
+        if !labels.isEmpty {
+            guard let values = await InputPrompt.ask(macroName: macro.displayName, labels: labels) else { return nil }
+            inputs = values
+            try? await Task.sleep(for: .milliseconds(120)) // let keyboard focus return to the app
+        }
+        let settings = controller.store.settings
+        let context = TemplateContext(
+            date: .now,
+            clipboard: inserter.clipboardText,
+            inputs: inputs,
+            dateFormat: settings.dateFormat,
+            timeFormat: settings.timeFormat)
+        return Template.render(macro.text, context: context)
+    }
+
+    private func deliver(_ ending: WordEnd) {
+        switch ending {
+        case .character(let character): inserter.type(String(character))
+        case .key(let event): inserter.repost(event)
+        }
+    }
+
+    private func checkPermission() -> Bool {
+        if controller.permissions.isTrusted { return true }
+        controller.showWindow("editor")
+        return false
+    }
+
+    func playSound() {
+        let settings = controller.store.settings
+        guard settings.playSound, let sound = NSSound(named: settings.soundName)?.copy() as? NSSound else { return }
+        sound.volume = 0.35
+        sound.play()
+    }
+}

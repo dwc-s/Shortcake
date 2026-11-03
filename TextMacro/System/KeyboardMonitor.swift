@@ -1,0 +1,186 @@
+import AppKit
+import Carbon.HIToolbox
+
+/// What the user pressed to finish a word: a typed character (space, punctuation)
+/// or a key like Return or Tab that we have to replay as a real key press.
+enum WordEnd {
+    case character(Character)
+    case key(CGEvent)
+}
+
+/// Lets the user take back an expansion by pressing Delete right after it.
+struct UndoRecord {
+    /// How many characters the expansion put in the document.
+    var insertedCount: Int
+    /// What the user originally typed (abbreviation + word-ending character).
+    var original: String
+}
+
+/// Watches typing in every app through an event tap (a system hook that sees each
+/// key press before the app in front does) and spots abbreviations.
+final class KeyboardMonitor {
+    private unowned let controller: AppController
+    private var tap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+
+    /// Recently typed characters, reset whenever the cursor may have moved.
+    private var buffer = ""
+    private let maxBufferLength = 64
+
+    /// Counts real key presses, so an expansion that finishes late can tell
+    /// whether the user typed anything in the meantime.
+    private var keyPressCount = 0
+    private var pendingUndo: UndoRecord?
+
+    init(controller: AppController) {
+        self.controller = controller
+    }
+
+    var isRunning: Bool { tap != nil }
+
+    /// Fails (returns false) until Accessibility permission is granted.
+    @discardableResult
+    func start() -> Bool {
+        if tap != nil { return true }
+        let events: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let mask = events.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+            eventsOfInterest: mask, callback: keyboardTapCallback,
+            userInfo: Unmanaged.passUnretained(self).toOpaque())
+        else { return false }
+
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        self.tap = tap
+        self.runLoopSource = source
+        return true
+    }
+
+    func stop() {
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes) }
+        tap = nil
+        runLoopSource = nil
+        reset()
+    }
+
+    func reset() {
+        buffer = ""
+        pendingUndo = nil
+    }
+
+    /// Returns false to swallow the event (the app in front never sees it).
+    fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return true
+        case .keyDown:
+            break
+        default:
+            reset() // a click may have moved the text cursor
+            return true
+        }
+
+        if event.getIntegerValueField(.eventSourceUserData) == syntheticEventMarker { return true }
+        keyPressCount += 1
+        guard controller.abbreviationsActive else {
+            reset()
+            return true
+        }
+
+        let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
+        let flags = event.flags
+        let isCommandLike = flags.contains(.maskCommand) || flags.contains(.maskControl)
+
+        if keyCode == kVK_Delete, !isCommandLike, !flags.contains(.maskAlternate), let undo = pendingUndo {
+            reset()
+            controller.runner.undo(undo)
+            return false
+        }
+        pendingUndo = nil
+
+        if isCommandLike {
+            reset() // ⌘Z, ⌘V, ⌃A etc. change the text in ways we can't follow
+            return true
+        }
+
+        switch keyCode {
+        case kVK_Delete:
+            if flags.contains(.maskAlternate) || buffer.isEmpty {
+                buffer = ""
+            } else {
+                buffer.removeLast()
+            }
+            return true
+        case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Tab:
+            let expanded = event.copy().map { expandIfMatched(ending: .key($0)) } ?? false
+            buffer = ""
+            return !expanded
+        case kVK_Escape, kVK_ForwardDelete, kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow,
+             kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_Help:
+            reset()
+            return true
+        default:
+            break
+        }
+
+        let typed = event.typedCharacters
+        if typed.isEmpty { return true } // e.g. the first half of a dead-key accent
+        let isNonText = typed.unicodeScalars.contains {
+            (0xF700...0xF8FF).contains($0.value) || $0.properties.generalCategory == .control
+        }
+        if isNonText { // function keys and the like
+            reset()
+            return true
+        }
+
+        for character in typed {
+            if AbbreviationMatcher.isWordEnd(character), expandIfMatched(ending: .character(character)) {
+                buffer = String(character)
+                return false
+            }
+            buffer.append(character)
+        }
+        if buffer.count > maxBufferLength { buffer = String(buffer.suffix(maxBufferLength)) }
+        return true
+    }
+
+    private func expandIfMatched(ending: WordEnd) -> Bool {
+        guard let match = AbbreviationMatcher.match(in: buffer, candidates: controller.store.abbreviationCandidates)
+        else { return false }
+        let pressesAtStart = keyPressCount
+        controller.runner.expand(match, ending: ending) { [weak self] undo in
+            // Only offer undo if Delete would be the very next key press.
+            guard let self, self.keyPressCount == pressesAtStart else { return }
+            self.pendingUndo = undo
+        }
+        return true
+    }
+}
+
+// The tap is attached to the main run loop, so this always runs on the main thread.
+nonisolated private func keyboardTapCallback(
+    proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, userInfo: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+    guard let userInfo else { return Unmanaged.passUnretained(event) }
+    // Safe: we're already on the main thread (see above).
+    nonisolated(unsafe) let event = event
+    nonisolated(unsafe) let monitorPointer = userInfo
+    let pass = MainActor.assumeIsolated {
+        Unmanaged<KeyboardMonitor>.fromOpaque(monitorPointer).takeUnretainedValue().handle(type, event)
+    }
+    return pass ? Unmanaged.passUnretained(event) : nil
+}
+
+extension CGEvent {
+    /// The text this key press types, honoring the keyboard layout and ⇧/⌥.
+    var typedCharacters: String {
+        var length = 0
+        var chars = [UniChar](repeating: 0, count: 8)
+        keyboardGetUnicodeString(maxStringLength: chars.count, actualStringLength: &length, unicodeString: &chars)
+        return String(utf16CodeUnits: chars, count: length)
+    }
+}
