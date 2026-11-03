@@ -28,6 +28,15 @@ struct ShortcakeApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Shortcake launches as a regular app and steps back to menu-bar-only here, before
+    /// any window or Dock icon appears. (Declaring LSUIElement in Info.plist instead makes
+    /// macOS skip setting up the app's menu bar, and when a window later turns Shortcake into
+    /// a regular app, its menus at the top of the screen take seconds to open until you
+    /// switch to another app and back.)
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppController.shared.start()
     }
