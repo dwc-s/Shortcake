@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Shared build settings for Shortcake.
+//
+// Signing: without a team, builds are signed "to run locally". That works, but
+// macOS then asks for the Accessibility permission again after every rebuild.
+// To avoid that, copy Local.xcconfig.example to Local.xcconfig (git ignores it)
+// and fill in your Apple team.
+
+PRODUCT_BUNDLE_IDENTIFIER = io.github.dwc-s.Shortcake
+MARKETING_VERSION = 0.9
+CURRENT_PROJECT_VERSION = 1
+
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

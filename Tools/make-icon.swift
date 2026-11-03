@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright © 2026 dwc-s
+
 // Draws the app icon. Usage: swift Tools/make-icon.swift out.png ellipsis.curlybraces
-// then resize into TextMacro/Assets.xcassets/AppIcon.appiconset with sips.
+// then resize into Shortcake/Assets.xcassets/AppIcon.appiconset with sips.
 // Draws a full-bleed 1024px icon; macOS applies its own rounded mask.
 import AppKit
 let size = 1024.0

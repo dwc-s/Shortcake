@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright © 2026 dwc-s
+
+import AppKit
+import SwiftUI
+
+@main
+struct ShortcakeApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    private let controller = AppController.shared
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuContent()
+                .environment(controller)
+        } label: {
+            MenuBarLabel()
+                .environment(controller)
+        }
+        .commands {
+            // The app menu while the editor is open.
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { AppController.shared.windows.show(.settings) }
+                    .keyboardShortcut(",")
+            }
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        AppController.shared.start()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        AppController.shared.runner.restoreClipboardNow()
+        AppController.shared.store.saveNow()
+    }
+
+    /// Clicking the Dock icon (shown while a window is open) brings the editor back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { AppController.shared.windows.show(.editor) }
+        return true
+    }
+}
+
+/// The menu bar icon. It's on screen from launch, so it also opens the editor on first run.
+private struct MenuBarLabel: View {
+    @Environment(AppController.self) private var controller
+
+    var body: some View {
+        Image(systemName: symbol)
+            .task {
+                if controller.shouldShowEditorAtLaunch { controller.windows.show(.editor) }
+            }
+    }
+
+    private var symbol: String {
+        if !controller.permissions.isTrusted { return "exclamationmark.triangle" }
+        return controller.isPaused ? "pause.circle" : "keyboard"
+    }
+}
+
+private struct MenuContent: View {
+    @Environment(AppController.self) private var controller
+
+    var body: some View {
+        @Bindable var controller = controller
+        if !controller.permissions.isTrusted {
+            Button("Turn On Accessibility Permission…") { controller.permissions.openSystemSettings() }
+            Divider()
+        }
+        Toggle("Pause Macros", isOn: $controller.isPaused)
+        Button(quickSearchTitle) { controller.quickSearch.show() }
+        Divider()
+        Button("Edit Macros…") { controller.windows.show(.editor) }
+        Button("Settings…") { controller.windows.show(.settings) }
+            .keyboardShortcut(",")
+        Divider()
+        Button("Quit Shortcake") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+
+    private var quickSearchTitle: String {
+        guard let combo = controller.store.settings.quickSearchShortcut else { return "Quick Search" }
+        return "Quick Search (\(combo.displayString))"
+    }
+}
