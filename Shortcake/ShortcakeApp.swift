@@ -49,15 +49,25 @@ private struct MenuBarLabel: View {
     @Environment(AppController.self) private var controller
 
     var body: some View {
-        Image(systemName: symbol)
+        icon
             .task {
                 if controller.shouldShowEditorAtLaunch { controller.windows.show(.editor) }
             }
     }
 
-    private var symbol: String {
+    /// The cake glyph, or a system symbol when something needs attention.
+    @ViewBuilder private var icon: some View {
+        if let symbol {
+            Image(systemName: symbol)
+        } else {
+            Image(.menuBarIcon)
+                .accessibilityLabel("Shortcake")
+        }
+    }
+
+    private var symbol: String? {
         if !controller.permissions.isTrusted { return "exclamationmark.triangle" }
-        return controller.isPaused ? "pause.circle" : "keyboard"
+        return controller.isPaused ? "pause.circle" : nil
     }
 }
 

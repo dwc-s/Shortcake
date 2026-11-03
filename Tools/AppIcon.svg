@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Shortcake app icon: a strawberry shortcake seen from above, one slice pulled out.
+       Apple's 1024 grid: an 824 px continuous-corner square; Tools/make-icon.swift adds the shadow.
+       Each cake piece is its top drawn over offset copies that show as the layers on its side. -->
+  <defs>
+    <g id="berry">
+      <path d="M0 -92 C1 -116 7 -132 18 -146" fill="none" stroke="#2F7D47" stroke-width="12" stroke-linecap="round"/>
+      <path d="M0 102 C-22 102 -96 46 -96 -18 C-96 -66 -58 -88 0 -82 C58 -88 96 -66 96 -18 C96 46 22 102 0 102 Z" fill="#E5384F"/>
+      <g fill="#FFE3A3">
+        <ellipse cx="-46" cy="-36" rx="6" ry="9"/>
+        <ellipse cx="0" cy="-40" rx="6" ry="9"/>
+        <ellipse cx="46" cy="-36" rx="6" ry="9"/>
+        <ellipse cx="-24" cy="4" rx="6" ry="9"/>
+        <ellipse cx="24" cy="4" rx="6" ry="9"/>
+        <ellipse cx="-62" cy="0" rx="6" ry="9"/>
+        <ellipse cx="62" cy="0" rx="6" ry="9"/>
+        <ellipse cx="-30" cy="44" rx="6" ry="9"/>
+        <ellipse cx="30" cy="44" rx="6" ry="9"/>
+        <ellipse cx="0" cy="76" rx="6" ry="9"/>
+      </g>
+      <g fill="#3E9B5B">
+        <path d="M0 0 Q26 -28 0 -60 Q-26 -28 0 0 Z" transform="translate(0 -86) rotate(-100)"/>
+        <path d="M0 0 Q26 -28 0 -60 Q-26 -28 0 0 Z" transform="translate(0 -86) rotate(-50)"/>
+        <path d="M0 0 Q26 -28 0 -60 Q-26 -28 0 0 Z" transform="translate(0 -86) rotate(50)"/>
+        <path d="M0 0 Q26 -28 0 -60 Q-26 -28 0 0 Z" transform="translate(0 -86) rotate(100)"/>
+        <ellipse cx="0" cy="-86" rx="30" ry="12"/>
+      </g>
+    </g>
+  </defs>
+  <path d="M924 512 L924 640.6 C924 722.2 924 763 910.1 806.9 C892.7 854.9 854.9 892.7 806.9 910.1 C763 924 722.2 924 640.6 924 L383.4 924 C301.8 924 261 924 217.1 910.1 C169.1 892.7 131.3 854.9 113.9 806.9 C100 763 100 722.2 100 640.6 L100 383.4 C100 301.8 100 261 113.9 217.1 C131.3 169.1 169.1 131.3 217.1 113.9 C261 100 301.8 100 383.4 100 L640.6 100 C722.2 100 763 100 806.9 113.9 C854.9 131.3 892.7 169.1 910.1 217.1 C924 261 924 301.8 924 383.4 Z" fill="#FFF3E3"/>
+  <ellipse cx="506" cy="806" rx="290" ry="34" fill="#2A1A1F" fill-opacity="0.08"/>
+  <g transform="translate(0 -12)">
+    <!-- the cake -->
+    <path d="M484 472 L735.1 539.3 A260 260 0 1 0 551.3 723.1 Z" fill="#E3A04F" transform="translate(0 58)"/>
+    <path d="M484 472 L735.1 539.3 A260 260 0 1 0 551.3 723.1 Z" fill="#FFF1DD" transform="translate(0 38)"/>
+    <path d="M484 472 L735.1 539.3 A260 260 0 1 0 551.3 723.1 Z" fill="#F4C06F" transform="translate(0 24)"/>
+    <path d="M484 472 L735.1 539.3 A260 260 0 1 0 551.3 723.1 Z" fill="#FFFFFF" stroke="#EAD3B5" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M517.6 597.6 A130 130 0 1 1 609.6 505.6" fill="none" stroke="#F3E3D3" stroke-width="8" stroke-linecap="round"/>
+    <use href="#berry" xlink:href="#berry" transform="translate(409 290.9) scale(0.4)"/>
+    <use href="#berry" xlink:href="#berry" transform="translate(559 290.9) scale(0.4)"/>
+    <use href="#berry" xlink:href="#berry" transform="translate(302.9 397) scale(0.4)"/>
+    <use href="#berry" xlink:href="#berry" transform="translate(665.1 397) scale(0.4)"/>
+    <use href="#berry" xlink:href="#berry" transform="translate(302.9 547) scale(0.4)"/>
+    <use href="#berry" xlink:href="#berry" transform="translate(409 653.1) scale(0.4)"/>
+    <!-- the slice -->
+    <path d="M523.6 511.6 L774.7 578.9 A260 260 0 0 1 590.9 762.7 Z" fill="#E3A04F" transform="translate(0 58)"/>
+    <path d="M523.6 511.6 L774.7 578.9 A260 260 0 0 1 590.9 762.7 Z" fill="#FFF1DD" transform="translate(0 38)"/>
+    <path d="M523.6 511.6 L774.7 578.9 A260 260 0 0 1 590.9 762.7 Z" fill="#F4C06F" transform="translate(0 24)"/>
+    <path d="M523.6 511.6 L774.7 578.9 A260 260 0 0 1 590.9 762.7 Z" fill="#FFFFFF" stroke="#EAD3B5" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M649.2 545.2 A130 130 0 0 1 557.2 637.2" fill="none" stroke="#F3E3D3" stroke-width="8" stroke-linecap="round"/>
+    <use href="#berry" xlink:href="#berry" transform="translate(662.2 650.2) scale(0.4)"/>
+  </g>
+</svg>

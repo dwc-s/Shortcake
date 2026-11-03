@@ -33,8 +33,9 @@ Requires macOS 14 Sonoma or later.
 
 ## Using it
 
-Click the keyboard icon in the menu bar and choose **Edit Macros…**. Select a
-macro to change its abbreviations, shortcut and text, or press **+** to add one.
+Click the Shortcake icon in the menu bar (a cake with one slice pulled out) and
+choose **Edit Macros…**. Select a macro to change its abbreviations, shortcut and
+text, or press **+** to add one.
 
 ### Fill-ins
 

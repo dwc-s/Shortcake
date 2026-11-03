@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright © 2026 dwc-s
 
-// Draws the app icon. Usage: swift Tools/make-icon.swift out.png ellipsis.curlybraces
-// then resize into Shortcake/Assets.xcassets/AppIcon.appiconset with sips.
-// Draws a full-bleed 1024px icon; macOS applies its own rounded mask.
+// Renders the app icon into Shortcake/Assets.xcassets/AppIcon.appiconset.
+// Usage, from the repository root: swift Tools/make-icon.swift
+// The drawings are Tools/AppIcon.svg and, for the 16 and 32 px files, the simpler
+// Tools/AppIcon-small.svg. Both are pre-rounded on Apple's 1024 grid; the margin
+// around the rounded square holds the drop shadow added here.
 import AppKit
-let size = 1024.0
-let image = NSImage(size: NSSize(width: size, height: size))
-image.lockFocus()
-let rect = NSRect(x: 0, y: 0, width: size, height: size)
-NSGradient(colors: [NSColor(srgbRed: 0.36, green: 0.30, blue: 0.95, alpha: 1), NSColor(srgbRed: 0.12, green: 0.55, blue: 0.98, alpha: 1)])!.draw(in: rect, angle: 70)
-// A key cap
-let cap = NSRect(x: 212, y: 232, width: 600, height: 560)
-NSColor(white: 1, alpha: 0.18).setFill()
-NSBezierPath(roundedRect: cap.offsetBy(dx: 0, dy: -28), xRadius: 110, yRadius: 110).fill()
-NSColor.white.setFill()
-NSBezierPath(roundedRect: cap, xRadius: 110, yRadius: 110).fill()
-let config = NSImage.SymbolConfiguration(pointSize: 280, weight: .semibold).applying(.init(paletteColors: [NSColor(srgbRed: 0.27, green: 0.36, blue: 0.96, alpha: 1)]))
-if let symbol = NSImage(systemSymbolName: CommandLine.arguments[2], accessibilityDescription: nil)?.withSymbolConfiguration(config) {
-    let s = symbol.size
-    symbol.draw(in: NSRect(x: cap.midX - s.width / 2, y: cap.midY - s.height / 2, width: s.width, height: s.height))
+let folder = URL(filePath: "Shortcake/Assets.xcassets/AppIcon.appiconset")
+for size in [16, 32, 64, 128, 256, 512, 1024] {
+    let source = size <= 32 ? "Tools/AppIcon-small.svg" : "Tools/AppIcon.svg"
+    guard let drawing = NSImage(contentsOfFile: source) else { fatalError("Can't read \(source)") }
+    // A bitmap of exactly `size` pixels; NSImage.lockFocus would follow the screen's scale.
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .calibratedRGB, bytesPerRow: 0, bitsPerPixel: 0)!.retagging(with: .sRGB)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let scale = Double(size) / 1024
+    let shadow = NSShadow()
+    shadow.shadowOffset = NSSize(width: 0, height: -12 * scale)
+    shadow.shadowBlurRadius = 24 * scale
+    shadow.shadowColor = NSColor(white: 0, alpha: 0.22)
+    shadow.set()
+    drawing.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
+    NSGraphicsContext.restoreGraphicsState()
+    try! rep.representation(using: .png, properties: [:])!.write(to: folder.appending(path: "icon_\(size).png"))
 }
-image.unlockFocus()
-let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!
-try! rep.representation(using: .png, properties: [:])!.write(to: URL(filePath: CommandLine.arguments[1]))
