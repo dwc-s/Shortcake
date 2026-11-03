@@ -18,8 +18,7 @@ struct SettingsView: View {
             BackupSettings()
                 .tabItem { Label("Backup", systemImage: "externaldrive") }
         }
-        .frame(width: 540)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(minWidth: 480, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity)
     }
 }
 

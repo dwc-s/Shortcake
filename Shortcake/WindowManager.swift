@@ -50,20 +50,27 @@ final class WindowManager: NSObject, NSWindowDelegate {
         case .editor:
             let hosting = NSHostingController(rootView: AnyView(EditorView().environment(controller)))
             hosting.sceneBridgingOptions = [.toolbars, .title]
-            hosting.sizingOptions = [.minSize]
             window = NSWindow(contentViewController: hosting)
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             window.title = "Shortcake"
             window.toolbarStyle = .unified
+            window.contentMinSize = NSSize(width: 860, height: 520)
             window.setContentSize(NSSize(width: 960, height: 620))
             window.setFrameAutosaveName("ShortcakeEditor")
         case .settings:
             let hosting = NSHostingController(rootView: AnyView(SettingsView().environment(controller)))
-            hosting.sizingOptions = [.preferredContentSize]
             window = NSWindow(contentViewController: hosting)
-            window.styleMask = [.titled, .closable]
+            window.styleMask = [.titled, .closable, .resizable]
             window.title = "Shortcake Settings"
+            window.contentMinSize = NSSize(width: 480, height: 360)
+            window.setContentSize(NSSize(width: 560, height: 600))
+            window.setFrameAutosaveName("ShortcakeSettings")
         }
+        // The window's size is ours, not SwiftUI's. Letting the hosting controller
+        // resize the window to fit its content (sizingOptions) can loop forever on
+        // scaled Retina screens, where rounding to whole pixels makes the measured
+        // height flip back and forth, and AppKit then stops the app.
+        (window.contentViewController as? NSHostingController<AnyView>)?.sizingOptions = []
         window.isReleasedWhenClosed = false
         // Open on the desktop Space you're looking at, not wherever it was last.
         window.collectionBehavior = [.moveToActiveSpace]
