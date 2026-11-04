@@ -104,6 +104,10 @@ final class KeyboardMonitor {
         let flags = event.flags
         let isCommandLike = flags.contains(.maskCommand) || flags.contains(.maskControl)
         let hasModifiers = isCommandLike || flags.contains(.maskAlternate) || flags.contains(.maskShift)
+        // A key pressed with ⌥ is often a shortcut (⌥Space for quick search or a launcher),
+        // and we see it before the shortcut fires, so it never sets off an abbreviation.
+        // What it types (–, …, @ on some layouts) is still remembered.
+        let canExpand = !flags.contains(.maskAlternate)
 
         if controller.suggestions.isVisible, !hasModifiers, handleSuggestionKey(keyCode) {
             return false
@@ -131,7 +135,7 @@ final class KeyboardMonitor {
             }
             return true
         case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Tab:
-            let expanded = event.copy().map { expandIfMatched(ending: .key($0)) } ?? false
+            let expanded = canExpand && (event.copy().map { expandIfMatched(ending: .key($0)) } ?? false)
             buffer = ""
             endWord()
             return !expanded
@@ -155,13 +159,12 @@ final class KeyboardMonitor {
 
         for character in typed {
             if AbbreviationMatcher.isWordEnd(character) {
-                let expanded = expandIfMatched(ending: .character(character))
-                if character.isWhitespace { endWord() }
-                if expanded {
+                if canExpand, expandIfMatched(ending: .character(character)) {
                     buffer = String(character)
                     endWord()
                     return false
                 }
+                if character.isWhitespace { endWord() }
             }
             buffer.append(character)
         }
