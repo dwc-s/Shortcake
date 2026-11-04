@@ -127,6 +127,8 @@ final class ICloudSync {
 
         do {
             let remote = try await Task.detached(priority: .utility) { try SyncFile.read(url) }.value
+            // Sync may have been switched off while the file was being read.
+            guard isEnabled else { return }
             // (Everything below reads the store after the await, so edits made meanwhile are included.)
             let local = store.syncState
             var merged: SyncState
@@ -144,11 +146,11 @@ final class ICloudSync {
             if merged != remote {
                 try await Task.detached(priority: .utility) { try SyncFile.write(merged, to: url) }.value
             }
-            status = .synced(Date())
+            if isEnabled { status = .synced(Date()) }
         } catch SyncFile.Problem.notDownloaded {
-            status = .waitingForDownload
+            if isEnabled { status = .waitingForDownload }
         } catch {
-            status = .failed(error.localizedDescription)
+            if isEnabled { status = .failed(error.localizedDescription) }
             NSLog("Shortcake: iCloud sync failed: \(error)")
         }
 
