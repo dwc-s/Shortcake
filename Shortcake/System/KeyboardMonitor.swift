@@ -159,9 +159,13 @@ final class KeyboardMonitor {
             return true
         }
 
-        for character in typed {
+        for (index, character) in typed.enumerated() {
             if AbbreviationMatcher.isWordEnd(character) {
-                if canExpand, expandIfMatched(ending: .character(character)) {
+                // Only the last character of a key press can set one off. Some key presses
+                // type two (an accent key followed by a letter it can't go on), and the
+                // expansion replays just one character.
+                let isLast = index == typed.count - 1
+                if canExpand, isLast, expandIfMatched(ending: .character(character)) {
                     buffer = String(character)
                     endWord()
                     return false
