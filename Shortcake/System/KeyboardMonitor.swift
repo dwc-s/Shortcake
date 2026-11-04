@@ -84,6 +84,8 @@ final class KeyboardMonitor {
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            // macOS paused the tap, so we may have missed key presses: forget what was typed.
+            reset()
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return true
         case .keyDown:
