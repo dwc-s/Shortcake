@@ -9,7 +9,8 @@ import ApplicationServices
 @Observable
 final class Permissions {
     private(set) var isTrusted = AXIsProcessTrusted()
-    @ObservationIgnored var onChange: ((Bool) -> Void)?
+    /// Called after every check (every 1.5 seconds), not just when permission changes.
+    @ObservationIgnored var onCheck: ((Bool) -> Void)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
 
     /// Shows the system's "allow accessibility" prompt if permission is missing.
@@ -38,8 +39,7 @@ final class Permissions {
     }
 
     private func update(_ trusted: Bool) {
-        guard trusted != isTrusted else { return }
-        isTrusted = trusted
-        onChange?(trusted)
+        if trusted != isTrusted { isTrusted = trusted }
+        onCheck?(trusted)
     }
 }

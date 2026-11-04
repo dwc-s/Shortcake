@@ -72,8 +72,10 @@ final class AppController {
             MainActor.assumeIsolated { self?.sync.syncNow() }
         }
 
-        permissions.onChange = { [weak self] trusted in
-            guard let self else { return }
+        // On every check, not just when permission changes, so a keyboard watcher that
+        // couldn't start gets another try instead of macros silently not working.
+        permissions.onCheck = { [weak self] trusted in
+            guard let self, trusted != monitor.isRunning else { return }
             if trusted { monitor.start() } else { monitor.stop() }
         }
         permissions.startWatching()
