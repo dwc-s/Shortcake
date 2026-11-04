@@ -23,11 +23,17 @@ identity=$(security find-identity -v -p codesigning | sed -n "s/.*\"\(Developer 
 echo "==> Building Shortcake $version"
 rm -rf "$out"
 mkdir -p "$out"
-xcodebuild -project Shortcake.xcodeproj -scheme Shortcake -configuration Release \
+log="$out/build.log"
+if ! xcodebuild -project Shortcake.xcodeproj -scheme Shortcake -configuration Release \
     -derivedDataPath "$out/derived" \
     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" DEVELOPMENT_TEAM="$team" \
     OTHER_CODE_SIGN_FLAGS="--timestamp" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
-    build | grep -E "error|warning:|BUILD" || true
+    build > "$log" 2>&1; then
+    grep -E "error:" "$log" || tail -n 30 "$log"
+    echo "The build failed. Full log: $log"
+    exit 1
+fi
+grep -E "warning:|BUILD" "$log" || true
 app="$out/derived/Build/Products/Release/Shortcake.app"
 codesign --verify --strict --verbose=2 "$app"
 # Apple rejects apps that still allow a debugger to attach (Xcode adds this by default).
