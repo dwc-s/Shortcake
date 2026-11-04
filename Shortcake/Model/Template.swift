@@ -82,9 +82,9 @@ enum Template {
             }
             switch token.kind {
             case "date":
-                append(format(context.date, token.argument, fallback: context.dateFormat))
+                append(format(context.date, [token.argument, context.dateFormat, AppSettings.defaultDateFormat]))
             case "time":
-                append(format(context.date, token.argument, fallback: context.timeFormat))
+                append(format(context.date, [token.argument, context.timeFormat, AppSettings.defaultTimeFormat]))
             case "clipboard":
                 append(context.clipboard)
             case "cursor":
@@ -99,13 +99,15 @@ enum Template {
         return RenderedText(beforeCursor: before, afterCursor: after, hasCursor: hasCursor)
     }
 
-    private static func format(_ date: Date, _ pattern: String?, fallback: String) -> String {
+    /// Formats `date` with the first pattern that isn't blank: the fill-in's own, then
+    /// the one from Settings, then the built-in one (so a cleared setting isn't empty).
+    private static func format(_ date: Date, _ patterns: [String?]) -> String {
         let formatter = DateFormatter()
         // Same language as the system, but without the 12/24-hour override in System
         // Settings, which would otherwise rewrite formats like "h:mm a".
         formatter.locale = Locale(identifier: Locale.current.identifier)
-        let trimmed = pattern?.trimmingCharacters(in: .whitespaces) ?? ""
-        formatter.dateFormat = trimmed.isEmpty ? fallback : trimmed
+        let trimmed = patterns.lazy.compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+        formatter.dateFormat = trimmed.first { !$0.isEmpty } ?? ""
         return formatter.string(from: date)
     }
 }

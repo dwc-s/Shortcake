@@ -129,7 +129,8 @@ private struct FormatField: View {
                     .labelsHidden()
                     .font(.body.monospaced())
                     .frame(width: 160)
-                Text(Template.render("{date:\(format)}", context: TemplateContext()).full)
+                // The title is the fill-in itself, so this shows what it inserts with this format.
+                Text(Template.render(title, context: TemplateContext(dateFormat: format, timeFormat: format)).full)
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 140, alignment: .leading)
             }
