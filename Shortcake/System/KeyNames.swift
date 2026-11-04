@@ -28,29 +28,43 @@ enum KeyNames {
 
     /// The character a key types with no modifiers, in the current layout.
     static func character(for keyCode: UInt16) -> String? {
-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-              let layoutPointer = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
-        else { return nil }
-        let layoutData = Unmanaged<CFData>.fromOpaque(layoutPointer).takeUnretainedValue() as Data
+        currentLayout().flatMap { character(for: keyCode, in: $0, command: false) }
+    }
 
+    /// The key that types `character` while ⌘ is held, in the current layout. That
+    /// keeps ⌘V pasting on Dvorak, and on "Dvorak – QWERTY ⌘", which switches to
+    /// QWERTY while ⌘ is down.
+    static func keyCode(forCommand character: String, fallback: Int) -> CGKeyCode {
+        currentLayout().flatMap { keyCode(forCommand: character, in: $0) } ?? CGKeyCode(fallback)
+    }
+
+    static func keyCode(forCommand character: String, in layout: Data) -> CGKeyCode? {
+        (0..<128).first { self.character(for: UInt16($0), in: layout, command: true) == character }.map { CGKeyCode($0) }
+    }
+
+    /// A keyboard layout's key table, as `UCKeyTranslate` reads it.
+    static func layoutData(of source: TISInputSource) -> Data? {
+        guard let pointer = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        return Unmanaged<CFData>.fromOpaque(pointer).takeUnretainedValue() as Data
+    }
+
+    private static func currentLayout() -> Data? {
+        TISCopyCurrentKeyboardLayoutInputSource().flatMap { layoutData(of: $0.takeRetainedValue()) }
+    }
+
+    private static func character(for keyCode: UInt16, in layoutData: Data, command: Bool) -> String? {
         var deadKeyState: UInt32 = 0
         var length = 0
         var chars = [UniChar](repeating: 0, count: 4)
+        // UCKeyTranslate takes the Carbon modifier bits shifted right by 8.
+        let modifiers = command ? UInt32(cmdKey >> 8) : 0
         let status = layoutData.withUnsafeBytes { raw -> OSStatus in
             guard let layout = raw.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return -1 }
             return UCKeyTranslate(
-                layout, keyCode, UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
+                layout, keyCode, UInt16(kUCKeyActionDisplay), modifiers, UInt32(LMGetKbdType()),
                 OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeyState, chars.count, &length, &chars)
         }
         guard status == noErr, length > 0 else { return nil }
         return String(utf16CodeUnits: chars, count: length)
-    }
-
-    /// The key that types `character` in the current layout (so ⌘V still pastes on Dvorak etc.).
-    static func keyCode(for character: String, fallback: Int) -> CGKeyCode {
-        for code in 0..<128 where self.character(for: UInt16(code)) == character {
-            return CGKeyCode(code)
-        }
-        return CGKeyCode(fallback)
     }
 }
