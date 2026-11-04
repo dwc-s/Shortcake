@@ -31,7 +31,7 @@ final class MacroRunner {
             var endingCharacter = ""
             if case .character(let character) = ending { endingCharacter = String(character) }
             pasted += endingCharacter
-            inserter.paste(pasted)
+            await inserter.paste(pasted)
 
             if text.hasCursor {
                 // A Return or Tab after a {cursor} macro is dropped: you're about to type inside it.
@@ -59,9 +59,9 @@ final class MacroRunner {
             // Pasted, not typed: typing "bw " again would let the app's own autocorrect
             // or a macOS text replacement for the same abbreviation change it after all.
             if case .character(let character) = ending {
-                inserter.paste(match.typed + String(character))
+                await inserter.paste(match.typed + String(character))
             } else {
-                inserter.paste(match.typed)
+                await inserter.paste(match.typed)
                 deliver(ending)
             }
         }
@@ -90,7 +90,7 @@ final class MacroRunner {
             inserter.deleteBackward(record.insertedCount)
             // Pasted for the same reason as in removeEscape: typed back in, "bw " could
             // be re-expanded by a macOS text replacement for the same abbreviation.
-            inserter.paste(record.original)
+            await inserter.paste(record.original)
         }
     }
 
@@ -106,7 +106,7 @@ final class MacroRunner {
 
     private func insert(_ macro: Macro) async {
         guard let text = await render(macro) else { return }
-        inserter.paste(text.full)
+        await inserter.paste(text.full)
         if text.hasCursor { inserter.moveLeft(text.afterCursor.count) }
         playSound()
     }
