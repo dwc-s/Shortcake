@@ -45,6 +45,9 @@ final class AppController {
 
     func start() {
         store.load()
+        if !store.unreadableFiles.isEmpty {
+            DispatchQueue.main.async { [self] in showUnreadableFilesAlert() }
+        }
         store.onChange = { [weak self] in self?.refreshHotKeys() }
         store.onLocalEdit = { [weak self] in self?.sync.localDidChange() }
         sync.startIfEnabled()
@@ -92,6 +95,37 @@ final class AppController {
     /// Open the editor on launch the first time, or while permission is missing.
     var shouldShowEditorAtLaunch: Bool {
         store.isFirstLaunch || !permissions.isTrusted
+    }
+
+    /// Tells the user that a data file was damaged and where the set-aside copy is.
+    private func showUnreadableFilesAlert() {
+        let files = store.unreadableFiles
+        let lostMacros = files.contains { $0.lastPathComponent.hasPrefix("library-") }
+        let lostSettings = files.contains { $0.lastPathComponent.hasPrefix("settings-") }
+        let lost = [lostMacros ? "macros" : nil, lostSettings ? "settings" : nil].compactMap(\.self)
+        let names = files.map { "“\($0.lastPathComponent)”" }.joined(separator: " and ")
+        let startedWith = [lostMacros ? "an empty library" : nil, lostSettings ? "the standard settings" : nil]
+            .compactMap(\.self).joined(separator: " and ")
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Shortcake couldn't read your \(lost.joined(separator: " and "))"
+        var details = files.count == 1
+            ? "The file was damaged, so Shortcake set it aside"
+            : "The files were damaged, so Shortcake set them aside"
+        details += " as \(names) in its data folder and started with \(startedWith)."
+        if sync.isEnabled {
+            details += " Because iCloud sync is on, your \(lost.joined(separator: " and ")) will come back from iCloud."
+        } else if lostMacros {
+            details += " If you have an export, you can bring your macros back with Settings › Backup › Import Macros."
+        }
+        alert.informativeText = details
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Show in Finder")
+        NSApp.activate()
+        if alert.runModal() == .alertSecondButtonReturn {
+            NSWorkspace.shared.activateFileViewerSelecting(files)
+        }
     }
 
     // MARK: Blocked apps and shortcuts

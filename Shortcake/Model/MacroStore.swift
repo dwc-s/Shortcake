@@ -21,6 +21,9 @@ final class MacroStore {
     /// Every active abbreviation, longest first.
     @ObservationIgnored private(set) var abbreviationEntries: [AbbreviationEntry] = []
     @ObservationIgnored private(set) var isFirstLaunch = false
+    /// Data files that couldn't be read at launch. Each was moved aside under a new
+    /// name (rather than overwritten), so nothing in it is lost.
+    @ObservationIgnored private(set) var unreadableFiles: [URL] = []
     @ObservationIgnored private(set) var deletions: [String: Date] = [:]
     @ObservationIgnored private var isLoading = false
     @ObservationIgnored private var isApplyingSync = false
@@ -205,8 +208,12 @@ final class MacroStore {
         try? files.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         migrateLegacyFolder()
 
-        if let data = try? Data(contentsOf: settingsURL), let saved = try? JSONDecoder().decode(AppSettings.self, from: data) {
-            settings = saved
+        if files.fileExists(atPath: settingsURL.path) {
+            do {
+                settings = try JSONDecoder().decode(AppSettings.self, from: Data(contentsOf: settingsURL))
+            } catch {
+                setAside(settingsURL, error: error)
+            }
         }
 
         if files.fileExists(atPath: libraryURL.path) {
@@ -216,10 +223,7 @@ final class MacroStore {
                 macros = library.macros
                 deletions = library.deletions
             } catch {
-                // Keep the unreadable file rather than overwrite it, so nothing is lost.
-                let stamp = Int(Date().timeIntervalSince1970)
-                try? files.moveItem(at: libraryURL, to: Self.folder.appending(path: "library-unreadable-\(stamp).json"))
-                NSLog("Shortcake: could not read library.json: \(error)")
+                setAside(libraryURL, error: error)
             }
         } else {
             isFirstLaunch = true
@@ -227,6 +231,21 @@ final class MacroStore {
         }
         if groups.isEmpty { groups = [Examples.defaultGroup()] }
         saveNow()
+    }
+
+    /// Moves an unreadable file out of the way instead of overwriting it, e.g.
+    /// library.json → library-unreadable-1793800000.json.
+    private func setAside(_ url: URL, error: Error) {
+        NSLog("Shortcake: could not read \(url.lastPathComponent): \(error)")
+        let stamp = Int(Date().timeIntervalSince1970)
+        let name = url.deletingPathExtension().lastPathComponent
+        let backup = Self.folder.appending(path: "\(name)-unreadable-\(stamp).json")
+        do {
+            try FileManager.default.moveItem(at: url, to: backup)
+            unreadableFiles.append(backup)
+        } catch {
+            NSLog("Shortcake: could not set aside \(url.lastPathComponent): \(error)")
+        }
     }
 
     /// Copies data over from TextMacro the first time Shortcake runs. The old folder is left as a backup.
