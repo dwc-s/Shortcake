@@ -97,8 +97,15 @@ final class MacroStore {
         change(&macros[index])
     }
 
-    func deleteMacros(_ ids: Set<UUID>) {
+    /// Deletes macros. Given the window's undo manager, Edit › Undo puts them back.
+    func deleteMacros(_ ids: Set<UUID>, undoManager: UndoManager? = nil) {
+        let removedMacros = Self.removed(from: macros) { ids.contains($0.id) }
+        guard !removedMacros.isEmpty else { return }
         macros.removeAll { ids.contains($0.id) }
+        let name = removedMacros.count == 1 ? "Delete Macro" : "Delete \(removedMacros.count) Macros"
+        registerUndo(undoManager, name: name, groups: [], macros: removedMacros, addedGroupID: nil) {
+            $0.deleteMacros(ids, undoManager: undoManager)
+        }
     }
 
     @discardableResult
@@ -113,11 +120,63 @@ final class MacroStore {
         change(&groups[index])
     }
 
-    /// Deletes a group and the macros in it.
-    func deleteGroup(_ id: UUID) {
+    /// Deletes a group and the macros in it. Given the window's undo manager,
+    /// Edit › Undo puts them back.
+    func deleteGroup(_ id: UUID, undoManager: UndoManager? = nil) {
+        let removedGroups = Self.removed(from: groups) { $0.id == id }
+        guard !removedGroups.isEmpty else { return }
+        let removedMacros = Self.removed(from: macros) { $0.groupID == id }
         macros.removeAll { $0.groupID == id }
         groups.removeAll { $0.id == id }
-        if groups.isEmpty { addGroup(named: "My Macros") }
+        let addedGroupID = groups.isEmpty ? addGroup(named: "My Macros").id : nil
+        registerUndo(undoManager, name: "Delete Group", groups: removedGroups, macros: removedMacros, addedGroupID: addedGroupID) {
+            $0.deleteGroup(id, undoManager: undoManager)
+        }
+    }
+
+    // MARK: Undoing deletes
+
+    /// Something a delete removed, and where it was.
+    private struct Removed<Item> {
+        var index: Int
+        var item: Item
+    }
+
+    private static func removed<Item>(from items: [Item], where test: (Item) -> Bool) -> [Removed<Item>] {
+        items.enumerated().filter { test($0.element) }.map { Removed(index: $0.offset, item: $0.element) }
+    }
+
+    /// Lets Undo put back what a delete removed; Redo then runs `redo`, the delete again.
+    private func registerUndo(
+        _ undoManager: UndoManager?, name: String, groups removedGroups: [Removed<MacroGroup>],
+        macros removedMacros: [Removed<Macro>], addedGroupID: UUID?, redo: @escaping (MacroStore) -> Void
+    ) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { store in
+            store.restore(groups: removedGroups, macros: removedMacros, addedGroupID: addedGroupID)
+            undoManager.registerUndo(withTarget: store, handler: redo)
+            undoManager.setActionName(name)
+        }
+        undoManager.setActionName(name)
+    }
+
+    private func restore(groups removedGroups: [Removed<MacroGroup>], macros removedMacros: [Removed<Macro>], addedGroupID: UUID?) {
+        // Going through them in their old order puts each back exactly where it was.
+        var newGroups = groups
+        for removed in removedGroups { newGroups.insert(removed.item, at: min(removed.index, newGroups.count)) }
+        // The empty "My Macros" made because the last group was deleted isn't needed any more.
+        if let addedGroupID, !macros.contains(where: { $0.groupID == addedGroupID }) {
+            newGroups.removeAll { $0.id == addedGroupID }
+        }
+        var newMacros = macros
+        for removed in removedMacros { newMacros.insert(removed.item, at: min(removed.index, newMacros.count)) }
+        // Forget the deletions. The restored items count as changed now, so they also
+        // win over the deletion on any Mac that has already synced it.
+        for id in removedGroups.map(\.item.id) + removedMacros.map(\.item.id) {
+            deletions[id.uuidString] = nil
+        }
+        groups = newGroups
+        macros = newMacros
     }
 
     // MARK: Import / export

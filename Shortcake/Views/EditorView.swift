@@ -88,6 +88,7 @@ private struct PermissionBanner: View {
 private struct GroupSidebar: View {
     @Binding var selection: SidebarItem?
     @Environment(AppController.self) private var controller
+    @Environment(\.undoManager) private var undoManager
     @State private var renaming: MacroGroup?
     @State private var newName = ""
     @State private var deleting: MacroGroup?
@@ -150,7 +151,7 @@ private struct GroupSidebar: View {
             Button("Delete Group and Its Macros", role: .destructive) {
                 if let id = deleting?.id {
                     if selection == .group(id) { selection = .all }
-                    store.deleteGroup(id)
+                    store.deleteGroup(id, undoManager: undoManager)
                 }
                 deleting = nil
             }
@@ -173,6 +174,7 @@ private struct MacroList: View {
     let search: String
     @Binding var selection: Set<UUID>
     @Environment(AppController.self) private var controller
+    @Environment(\.undoManager) private var undoManager
 
     private var store: MacroStore { controller.store }
 
@@ -239,7 +241,7 @@ private struct MacroList: View {
     }
 
     private func delete(_ ids: Set<UUID>) {
-        store.deleteMacros(ids)
+        store.deleteMacros(ids, undoManager: undoManager)
         selection.subtract(ids)
     }
 
