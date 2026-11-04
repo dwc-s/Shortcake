@@ -15,9 +15,12 @@ final class MacroRunner {
     }
 
     /// Replaces a typed abbreviation (or the start of one, picked from the suggestion
-    /// list). The word-ending key was held back and is replayed here.
-    func expand(_ match: AbbreviationMatch, ending: WordEnd, onUndoable: @escaping (UndoRecord) -> Void) {
+    /// list). The word-ending key was held back and is replayed here. `onFinish` is
+    /// called once everything has been sent, with what Delete would undo, if anything.
+    func expand(_ match: AbbreviationMatch, ending: WordEnd, onFinish: @escaping (UndoRecord?) -> Void) {
         enqueue { [self] in
+            var undo: UndoRecord?
+            defer { onFinish(undo) }
             guard let rendered = await render(match.macro) else {
                 deliver(ending) // cancelled: give back the key the user pressed
                 return
@@ -46,15 +49,16 @@ final class MacroRunner {
             case .key: false
             }
             if isUndoable {
-                onUndoable(UndoRecord(insertedCount: pasted.count, original: match.typed + endingCharacter))
+                undo = UndoRecord(insertedCount: pasted.count, original: match.typed + endingCharacter)
             }
         }
     }
 
     /// \btwn + Space: takes out the backslash and leaves the abbreviation as typed.
     /// The word-ending key was held back and is replayed here.
-    func removeEscape(_ match: AbbreviationMatch, ending: WordEnd) {
+    func removeEscape(_ match: AbbreviationMatch, ending: WordEnd, onFinish: @escaping () -> Void) {
         enqueue { [self] in
+            defer { onFinish() }
             inserter.deleteBackward(match.typed.count + 1)
             // Pasted, not typed: typing "bw " again would let the app's own autocorrect
             // or a macOS text replacement for the same abbreviation change it after all.
@@ -85,8 +89,9 @@ final class MacroRunner {
         }
     }
 
-    func undo(_ record: UndoRecord) {
+    func undo(_ record: UndoRecord, onFinish: @escaping () -> Void) {
         enqueue { [self] in
+            defer { onFinish() }
             inserter.deleteBackward(record.insertedCount)
             // Pasted for the same reason as in removeEscape: typed back in, "bw " could
             // be re-expanded by a macOS text replacement for the same abbreviation.

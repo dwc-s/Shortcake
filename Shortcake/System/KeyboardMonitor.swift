@@ -40,6 +40,13 @@ final class KeyboardMonitor {
     /// Esc hides the suggestion list until the next word.
     private var suggestionsDismissed = false
 
+    /// Key presses made while an expansion was still being typed out. They're held
+    /// back and sent on afterwards, so they can't land before its deletions.
+    private var heldKeys: [CGEvent] = []
+    private var isExpanding = false
+    /// Numbers expansions, so a late "finished" from an earlier one is ignored.
+    private var expansionNumber = 0
+
     init(controller: AppController) {
         self.controller = controller
     }
@@ -50,7 +57,7 @@ final class KeyboardMonitor {
     @discardableResult
     func start() -> Bool {
         if tap != nil { return true }
-        let events: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let events: [CGEventType] = [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown]
         let mask = events.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -90,12 +97,23 @@ final class KeyboardMonitor {
             return true
         case .keyDown:
             break
+        case .flagsChanged:
+            // Only watched to spot our fence; a modifier going up or down changes nothing here.
+            let userData = event.getIntegerValueField(.eventSourceUserData)
+            guard userData >> 32 == fenceMarker >> 32 else { return true }
+            finishExpansion(Int(userData & 0xFFFF_FFFF))
+            return false
         default:
             reset() // a click may have moved the text cursor
             return true
         }
 
         if event.getIntegerValueField(.eventSourceUserData) == syntheticEventMarker { return true }
+        // Keys meant for our own {input:…} prompt still go straight through.
+        if isExpanding, !FloatingPanel.isOwnPanelKey {
+            if let copy = event.copy() { heldKeys.append(copy) }
+            return false
+        }
         keyPressCount += 1
         guard controller.abbreviationsActive else {
             reset()
@@ -117,7 +135,8 @@ final class KeyboardMonitor {
 
         if keyCode == kVK_Delete, !isCommandLike, !flags.contains(.maskAlternate), let undo = pendingUndo {
             reset()
-            controller.runner.undo(undo)
+            let number = beginExpansion()
+            controller.runner.undo(undo) { [weak self] in self?.postFence(number) }
             return false
         }
         pendingUndo = nil
@@ -231,7 +250,8 @@ final class KeyboardMonitor {
         guard let match = AbbreviationMatcher.match(in: buffer, entries: controller.store.abbreviationEntries)
         else { return false }
         if match.isEscaped {
-            controller.runner.removeEscape(match, ending: ending)
+            let number = beginExpansion()
+            controller.runner.removeEscape(match, ending: ending) { [weak self] in self?.postFence(number) }
         } else {
             startExpansion(match, ending: ending)
         }
@@ -240,13 +260,65 @@ final class KeyboardMonitor {
 
     private func startExpansion(_ match: AbbreviationMatch, ending: WordEnd) {
         let pressesAtStart = keyPressCount
+        let number = beginExpansion()
         controller.runner.expand(match, ending: ending) { [weak self] undo in
-            // Only offer undo if Delete would be the very next key press.
-            guard let self, self.keyPressCount == pressesAtStart else { return }
-            self.pendingUndo = undo
+            guard let self else { return }
+            // Only offer undo if Delete would be the very next key press. (Keys held
+            // back meanwhile don't count yet: if the first is Delete, it undoes.)
+            if let undo, keyPressCount == pressesAtStart { pendingUndo = undo }
+            postFence(number)
+        }
+    }
+
+    /// From now until the expansion's own key presses have all gone by, the user's are held back.
+    private func beginExpansion() -> Int {
+        expansionNumber += 1
+        let number = expansionNumber
+        isExpanding = true
+        // A safety net, so the keyboard is never held for long even if the fence never
+        // comes back. Time spent in our {input:…} prompt doesn't count.
+        Task { [weak self] in
+            repeat {
+                try? await Task.sleep(for: .seconds(3))
+            } while FloatingPanel.isOwnPanelKey
+            self?.finishExpansion(number)
+        }
+        return number
+    }
+
+    /// Sends a "fence" after the runner's key presses. It's not enough to stop holding
+    /// keys once the runner is done: while it was busy, the user's key presses queued up
+    /// in front of the runner's at the tap. The fence comes back through the tap behind
+    /// all of them, so everything the user typed before it has been held back.
+    private func postFence(_ number: Int) {
+        // A modifier event that leaves the modifiers as they are, so it changes nothing
+        // even if it ever got past us. (macOS drops key presses of unused keys.)
+        guard isRunning, let event = CGEvent(source: nil) else { return finishExpansion(number) }
+        event.type = .flagsChanged
+        event.flags = CGEventSource.flagsState(.combinedSessionState)
+        event.setIntegerValueField(.eventSourceUserData, value: fenceMarker | Int64(number))
+        event.post(tap: .cghidEventTap)
+    }
+
+    /// Sends on the held-back key presses, in order, after the expansion's own. They come
+    /// back through the tap like any other typing, so they can set off abbreviations too.
+    private func finishExpansion(_ number: Int) {
+        guard isExpanding, number == expansionNumber else { return }
+        isExpanding = false
+        let keys = heldKeys
+        heldKeys = []
+        for key in keys {
+            key.post(tap: .cghidEventTap)
+            if let up = key.copy() {
+                up.type = .keyUp
+                up.post(tap: .cghidEventTap)
+            }
         }
     }
 }
+
+/// Marks the fence event that follows an expansion ("Fenc", then the expansion's number).
+nonisolated private let fenceMarker: Int64 = 0x4665_6E63 << 32
 
 // The tap is attached to the main run loop, so this always runs on the main thread.
 nonisolated private func keyboardTapCallback(
