@@ -223,6 +223,9 @@ nonisolated struct SyncState: Codable, Equatable, Sendable {
     var macros: [Macro]
     var deletions: [String: Date]
     var settings: AppSettings
+
+    /// No iCloud copy yet: what the first upload is compared with.
+    static let empty = SyncState(groups: [], macros: [], deletions: [:], settings: AppSettings())
 }
 
 extension KeyedDecodingContainer {

@@ -69,7 +69,7 @@ final class AppController {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sync.syncNow() }
+            MainActor.assumeIsolated { self?.sync.syncNow(.wake) }
         }
 
         // On every check, not just when permission changes, so a keyboard watcher that

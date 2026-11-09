@@ -120,18 +120,22 @@ private struct GroupSidebar: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Button {
-                    let group = store.addGroup(named: "New Group")
-                    selection = .group(group.id)
-                    startRenaming(group)
-                } label: {
-                    Label("New Group", systemImage: "plus")
+            VStack(spacing: 0) {
+                HStack {
+                    Button {
+                        let group = store.addGroup(named: "New Group")
+                        selection = .group(group.id)
+                        startRenaming(group)
+                    } label: {
+                        Label("New Group", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderless)
+                    Spacer()
                 }
-                .buttonStyle(.borderless)
-                Spacer()
+                .padding(10)
+                Divider()
+                SyncStatusRow()
             }
-            .padding(10)
         }
         .alert("Rename Group", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
