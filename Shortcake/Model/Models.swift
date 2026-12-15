@@ -18,6 +18,9 @@ nonisolated struct Macro: SyncItem, Hashable, Codable, Sendable {
     var name = ""
     /// Typed triggers such as "btwn". Blank entries are ignored.
     var abbreviations: [String] = []
+    /// Fire only when typed with exactly these capitals ("PT", not "pt" or "Pt"), and
+    /// insert the text as written. Off: any capitals fire, and they carry over (Pt → Patient).
+    var matchCase = false
     var shortcut: KeyCombo?
     var text = ""
     var isEnabled = true
@@ -39,6 +42,11 @@ nonisolated struct Macro: SyncItem, Hashable, Codable, Sendable {
         return firstLine.isEmpty ? "Untitled" : firstLine
     }
 
+    /// Whether this macro fires when `typed` was typed for its abbreviation `saved`.
+    func fires(on typed: String, for saved: String) -> Bool {
+        matchCase ? typed == saved : typed.compare(saved, options: .caseInsensitive) == .orderedSame
+    }
+
     func sameContent(as other: Macro) -> Bool {
         var copy = other
         copy.modified = modified
@@ -48,7 +56,7 @@ nonisolated struct Macro: SyncItem, Hashable, Codable, Sendable {
 
 extension Macro {
     private enum CodingKeys: String, CodingKey {
-        case id, name, abbreviations, shortcut, text, isEnabled, groupID, modified
+        case id, name, abbreviations, matchCase, shortcut, text, isEnabled, groupID, modified
         case abbreviation // single abbreviation, written by TextMacro 1.0
     }
 
@@ -62,6 +70,7 @@ extension Macro {
         } else if let single = try c.decodeIfPresent(String.self, forKey: .abbreviation), !single.isEmpty {
             abbreviations = [single]
         }
+        matchCase = try c.decode(.matchCase, default: false)
         shortcut = try c.decodeIfPresent(KeyCombo.self, forKey: .shortcut)
         text = try c.decode(.text, default: "")
         isEnabled = try c.decode(.isEnabled, default: true)
@@ -74,6 +83,7 @@ extension Macro {
         try c.encode(id, forKey: .id)
         try c.encode(name, forKey: .name)
         try c.encode(abbreviations, forKey: .abbreviations)
+        if matchCase { try c.encode(matchCase, forKey: .matchCase) } // absent means off, as in older files
         try c.encodeIfPresent(shortcut, forKey: .shortcut)
         try c.encode(text, forKey: .text)
         try c.encode(isEnabled, forKey: .isEnabled)

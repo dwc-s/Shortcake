@@ -50,13 +50,18 @@ struct MacroDetailView: View {
                         Label("Add Abbreviation", systemImage: "plus.circle")
                     }
                     .buttonStyle(.borderless)
+                    Toggle("Match case exactly", isOn: field(\.matchCase, false))
                 } header: {
                     Text("Abbreviations")
                 } footer: {
-                    // A String, not a literal: Text would read a literal as Markdown,
+                    // Strings, not literals: Text would read a literal as Markdown,
                     // where a backslash before punctuation (\;sig) disappears.
-                    let escaped = "\\" + (macro.activeAbbreviations.first ?? "btwn")
-                    Text("Type any of these, then Space, Tab, Return or punctuation, and it's replaced with the text below. Type a backslash first (\(escaped)) to leave it as it is." as String)
+                    let example = macro.activeAbbreviations.first ?? "btwn"
+                    let escaped = "\\" + example
+                    let casing = macro.matchCase
+                        ? "Only exactly as written: \(example), not \(Self.otherCase(of: example)). The text goes in as written."
+                        : "Any capitals set it off, and they carry over: \(Self.capitalized(example.lowercased())) gives the text a capital first letter."
+                    Text("Type any of these, then Space, Tab, Return or punctuation, and it's replaced with the text below. \(casing) Type a backslash first (\(escaped)) to leave it as it is." as String)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -155,10 +160,20 @@ struct MacroDetailView: View {
         if abbreviation.contains(where: \.isWhitespace) {
             return "Abbreviations can't contain spaces."
         }
-        if let other = store.macroUsing(abbreviation: abbreviation, except: macroID) {
+        let matchCase = macro?.matchCase ?? false
+        if let other = store.macroUsing(abbreviation: abbreviation, matchCase: matchCase, except: macroID) {
             return "“\(other.displayName)” uses this abbreviation too."
         }
         return nil
+    }
+
+    /// "pt" → "PT", anything else → all lowercase, for the footer's example.
+    private static func otherCase(of abbreviation: String) -> String {
+        abbreviation == abbreviation.lowercased() ? abbreviation.uppercased() : abbreviation.lowercased()
+    }
+
+    private static func capitalized(_ abbreviation: String) -> String {
+        abbreviation.prefix(1).uppercased() + abbreviation.dropFirst()
     }
 
     private func shortcutWarning(for macro: Macro) -> String? {

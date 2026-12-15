@@ -56,12 +56,17 @@ final class MacroStore {
         return macros.filter { $0.groupID == groupID }
     }
 
-    /// Another macro that uses `abbreviation` (ignoring case), if any.
-    func macroUsing(abbreviation: String, except id: UUID) -> Macro? {
+    /// Another macro whose abbreviation clashes with `abbreviation` of a macro that does
+    /// (or doesn't) match case, if any. Two abbreviations clash when the same typing
+    /// could set off either: the same letters, or letters that differ only in capitals
+    /// when neither macro matches case ("pt" and "PT" are fine if either one does: an
+    /// exact match wins, so "PT" gives PT's macro and "Pt" the other).
+    func macroUsing(abbreviation: String, matchCase: Bool, except id: UUID) -> Macro? {
         guard !abbreviation.isEmpty else { return nil }
         return macros.first { other in
             other.id != id && other.activeAbbreviations.contains {
-                $0.compare(abbreviation, options: .caseInsensitive) == .orderedSame
+                $0 == abbreviation
+                    || (!matchCase && !other.matchCase && $0.compare(abbreviation, options: .caseInsensitive) == .orderedSame)
             }
         }
     }

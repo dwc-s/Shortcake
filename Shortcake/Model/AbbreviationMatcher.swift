@@ -89,7 +89,7 @@ enum AbbreviationMatcher {
     /// Finds the abbreviation that `buffer` (recent typing) ends with.
     ///
     /// `entries` must be sorted longest first (see `entries(for:)`). Matching ignores
-    /// case, but an exact-case match wins a tie. An abbreviation that starts with a
+    /// case, unless the macro matches case, and an exact-case match wins a tie. An abbreviation that starts with a
     /// letter or digit only matches as a whole word; one that starts with a symbol
     /// (like ";sig") matches anywhere. A match right after a backslash is still
     /// returned, marked `isEscaped`.
@@ -101,7 +101,7 @@ enum AbbreviationMatcher {
             guard !abbreviation.isEmpty, buffer.count >= abbreviation.count else { continue }
 
             let typed = String(buffer.suffix(abbreviation.count))
-            guard typed.compare(abbreviation, options: .caseInsensitive) == .orderedSame else { continue }
+            guard entry.macro.fires(on: typed, for: abbreviation) else { continue }
 
             let previous = buffer.dropLast(abbreviation.count).last
             if startsWithWordCharacter(abbreviation), let previous, isWordCharacter(previous) {
@@ -135,7 +135,10 @@ enum AbbreviationMatcher {
             var seen = Set<UUID>()
             var items: [SuggestionList.Item] = []
             for entry in entries where entry.abbreviation.count >= typed.count {
-                guard entry.abbreviation.lowercased().hasPrefix(typed.lowercased()) else { continue }
+                let startsWithTyped = entry.macro.matchCase
+                    ? entry.abbreviation.hasPrefix(typed)
+                    : entry.abbreviation.lowercased().hasPrefix(typed.lowercased())
+                guard startsWithTyped else { continue }
                 if startsWithWordCharacter(entry.abbreviation), !startsWord { continue }
                 if seen.insert(entry.macro.id).inserted {
                     items.append(SuggestionList.Item(macro: entry.macro, abbreviation: entry.abbreviation))
