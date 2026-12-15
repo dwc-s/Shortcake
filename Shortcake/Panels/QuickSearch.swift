@@ -149,6 +149,7 @@ private struct QuickSearchRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(macro.displayName)
+                    .font(.body.monospaced())
                     .fontWeight(.medium)
                 Text(macro.text.replacingOccurrences(of: "\n", with: " ⏎ "))
                     .font(.callout)
@@ -156,8 +157,8 @@ private struct QuickSearchRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            AbbreviationBadges(abbreviations: macro.activeAbbreviations, inverted: isSelected)
-            if let shortcut = macro.shortcut {
+            AbbreviationBadges(abbreviations: Array(macro.activeAbbreviations.dropFirst()), inverted: isSelected)
+            if let shortcut = macro.shortcut, !macro.activeAbbreviations.isEmpty {
                 Text(shortcut.displayString)
                     .font(.callout)
                     .foregroundStyle(isSelected ? .white.opacity(0.85) : .secondary)

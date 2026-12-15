@@ -169,14 +169,8 @@ private struct SuggestionRow: View {
             (Text(item.abbreviation.prefix(typed.count)).bold() + Text(item.abbreviation.dropFirst(typed.count)))
                 .font(.body.monospaced())
                 .frame(minWidth: 70, alignment: .leading)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.macro.displayName)
-                    .lineLimit(1)
-                Text(item.macro.text.replacingOccurrences(of: "\n", with: " ⏎ "))
-                    .font(.caption)
-                    .foregroundStyle(isSelected ? .white.opacity(0.85) : .secondary)
-                    .lineLimit(1)
-            }
+            Text(item.macro.text.replacingOccurrences(of: "\n", with: " ⏎ "))
+                .lineLimit(1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)

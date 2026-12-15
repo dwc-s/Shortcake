@@ -263,12 +263,14 @@ private struct MacroRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
+                // Called by its first abbreviation; any others show as tags.
                 Text(macro.displayName)
+                    .font(.body.monospaced())
                     .fontWeight(.medium)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                AbbreviationBadges(abbreviations: macro.activeAbbreviations)
-                if let shortcut = macro.shortcut {
+                AbbreviationBadges(abbreviations: Array(macro.activeAbbreviations.dropFirst()))
+                if let shortcut = macro.shortcut, !macro.activeAbbreviations.isEmpty {
                     Text(shortcut.displayString)
                         .font(.caption)
                         .foregroundStyle(.secondary)

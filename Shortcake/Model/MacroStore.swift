@@ -76,7 +76,7 @@ final class MacroStore {
     @discardableResult
     func addMacro(in groupID: UUID?) -> Macro {
         let target = groupID ?? groups.first?.id ?? addGroup(named: "My Macros").id
-        let macro = Macro(name: "New Macro", abbreviations: [""], groupID: target)
+        let macro = Macro(abbreviations: [""], groupID: target)
         macros.append(macro)
         return macro
     }
@@ -86,7 +86,6 @@ final class MacroStore {
         guard let original = macro(id), let index = macros.firstIndex(where: { $0.id == id }) else { return nil }
         var copy = original
         copy.id = UUID()
-        copy.name = original.displayName + " copy"
         copy.shortcut = nil // shortcuts must be unique
         macros.insert(copy, at: index + 1)
         return copy

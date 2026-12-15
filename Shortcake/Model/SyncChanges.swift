@@ -4,7 +4,7 @@
 import Foundation
 
 /// Puts what a sync changed into words for the sync log, e.g. “mos” updated.
-nonisolated enum SyncChanges {
+enum SyncChanges {
     /// What turning `old` into `new` changed: one short phrase per macro, group or
     /// settings change, macros first.
     static func describe(from old: SyncState, to new: SyncState) -> [String] {

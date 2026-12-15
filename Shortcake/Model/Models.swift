@@ -13,6 +13,8 @@ nonisolated protocol SyncItem: Identifiable where ID == UUID {
 /// A saved piece of text plus the ways to trigger it.
 nonisolated struct Macro: SyncItem, Hashable, Codable, Sendable {
     var id = UUID()
+    /// No longer shown or edited (a macro goes by its abbreviation), but kept so files
+    /// read by older versions still show it.
     var name = ""
     /// Typed triggers such as "btwn". Blank entries are ignored.
     var abbreviations: [String] = []
@@ -28,10 +30,11 @@ nonisolated struct Macro: SyncItem, Hashable, Codable, Sendable {
         abbreviations.filter { !$0.isEmpty && !$0.contains(where: \.isWhitespace) }
     }
 
-    var displayName: String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { return trimmed }
+    /// What the macro is called: its first abbreviation, else its keyboard shortcut,
+    /// else the first line of its text.
+    @MainActor var displayName: String {
         if let first = activeAbbreviations.first { return first }
+        if let shortcut { return shortcut.displayString }
         let firstLine = text.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
         return firstLine.isEmpty ? "Untitled" : firstLine
     }

@@ -34,7 +34,7 @@ final class AppController {
     /// Macros whose shortcut another app (or macro) already owns.
     private(set) var unavailableShortcuts: Set<UUID> = []
     private(set) var quickSearchShortcutUnavailable = false
-    /// A macro just created with +, whose Name box should get the cursor.
+    /// A macro just created with +, whose first abbreviation box should get the cursor.
     @ObservationIgnored var macroToFocus: UUID?
 
     @ObservationIgnored private var frontmostBundleID: String?

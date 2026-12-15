@@ -13,7 +13,6 @@ struct MacroDetailView: View {
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
-        case name
         case abbreviation(Int)
     }
 
@@ -23,15 +22,6 @@ struct MacroDetailView: View {
     var body: some View {
         if let macro {
             Form {
-                Section {
-                    TextField("Name", text: field(\.name, ""), prompt: Text("Optional"))
-                        .labelsHidden()
-                        .font(.body.monospaced())
-                        .focused($focusedField, equals: .name)
-                } header: {
-                    Text("Name")
-                }
-
                 Section {
                     ForEach(macro.abbreviations.indices, id: \.self) { index in
                         HStack {
@@ -119,11 +109,10 @@ struct MacroDetailView: View {
             }
             .formStyle(.grouped)
             .onAppear {
-                // A macro just made with + starts with the cursor in its Name box, with
-                // "New Macro" selected so typing replaces it.
+                // A macro just made with + starts with the cursor in its abbreviation box.
                 guard controller.macroToFocus == macroID else { return }
                 controller.macroToFocus = nil
-                DispatchQueue.main.async { focusedField = .name }
+                DispatchQueue.main.async { focusedField = .abbreviation(0) }
             }
         }
     }
