@@ -22,8 +22,12 @@ struct SyncStatusRow: View {
                 }
             } else {
                 Label {
+                    // A fixed height, so the row (and everything above it in the sidebar)
+                    // doesn't jump as each step's text comes and goes during a sync.
+                    // Longer steps are cut short here; the full text is in the tooltip and Steps.
                     Text(headline(sync))
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(sync.status == .unavailable ? 4 : 2, reservesSpace: true)
+                        .help(headline(sync))
                 } icon: {
                     Image(systemName: symbol(sync))
                         .foregroundStyle(hasProblem(sync) ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
@@ -103,7 +107,7 @@ private struct SyncSteps: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 220)
+                .frame(height: 180) // fixed, so it doesn't shrink and grow as each sync refills it
                 .onChange(of: log) {
                     if let last = log.last { proxy.scrollTo(last.id, anchor: .bottom) }
                 }
