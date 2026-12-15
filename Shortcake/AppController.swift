@@ -18,6 +18,7 @@ final class AppController {
     @ObservationIgnored private(set) lazy var quickSearch = QuickSearchController(controller: self)
     @ObservationIgnored private(set) lazy var suggestions = SuggestionController()
     @ObservationIgnored private(set) lazy var windows = WindowManager(controller: self)
+    @ObservationIgnored let updater = Updater()
 
     var isPaused = false {
         didSet {
@@ -69,7 +70,10 @@ final class AppController {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sync.syncNow(.wake) }
+            MainActor.assumeIsolated {
+                self?.sync.syncNow(.wake)
+                self?.updater.checkIfDue()
+            }
         }
 
         // On every check, not just when permission changes, so a keyboard watcher that
@@ -86,6 +90,7 @@ final class AppController {
         }
 
         refreshHotKeys()
+        updater.start()
         if store.isFirstLaunch { try? SMAppService.mainApp.register() }
     }
 

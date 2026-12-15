@@ -95,9 +95,22 @@ private struct MenuContent: View {
         Button("Edit Macros…") { controller.windows.show(.editor) }
         Button("Settings…") { controller.windows.show(.settings) }
             .keyboardShortcut(",")
+        Button(updateTitle, action: showUpdate)
         Divider()
         Button("Quit Shortcake") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
+    }
+
+    /// "Check for Updates…", or "Install Shortcake 0.9.7…" once a check has found one.
+    private var updateTitle: String {
+        guard let release = controller.updater.newest else { return "Check for Updates…" }
+        if case .working = controller.updater.phase { return "Installing Shortcake \(release.version)…" }
+        return "Install Shortcake \(release.version)…"
+    }
+
+    private func showUpdate() {
+        if controller.updater.newest == nil { controller.updater.checkNow() }
+        controller.windows.show(.update)
     }
 
     private var quickSearchTitle: String {
