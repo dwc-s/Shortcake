@@ -32,6 +32,16 @@ struct MacroDetailView: View {
                                 .font(.body.monospaced())
                                 .autocorrectionDisabled()
                                 .focused($focusedField, equals: .abbreviation(index))
+                            // In the row, not under it: a line appearing below as you type
+                            // ("bc" on the way to "bcx") would push everything down and back.
+                            if let warning = abbreviationWarning(macro.abbreviations[index]) {
+                                Label(warning.short, systemImage: "exclamationmark.triangle.fill")
+                                    .font(.callout)
+                                    .foregroundStyle(.orange)
+                                    .fixedSize()
+                                    .help(warning.detail)
+                                    .accessibilityLabel(warning.detail)
+                            }
                             Button {
                                 removeAbbreviation(at: index)
                             } label: {
@@ -41,9 +51,6 @@ struct MacroDetailView: View {
                             .buttonStyle(.borderless)
                             .help("Remove this abbreviation")
                             .accessibilityLabel("Remove abbreviation \(index + 1)")
-                        }
-                        if let warning = abbreviationWarning(macro.abbreviations[index]) {
-                            WarningRow(text: warning)
                         }
                     }
                     Button(action: addAbbreviation) {
@@ -156,13 +163,18 @@ struct MacroDetailView: View {
         }
     }
 
-    private func abbreviationWarning(_ abbreviation: String) -> String? {
+    /// A short warning for the abbreviation's row, and the full one for its tooltip.
+    private func abbreviationWarning(_ abbreviation: String) -> (short: String, detail: String)? {
         if abbreviation.contains(where: \.isWhitespace) {
-            return "Abbreviations can't contain spaces."
+            return ("No spaces", "Abbreviations can't contain spaces.")
         }
         let matchCase = macro?.matchCase ?? false
         if let other = store.macroUsing(abbreviation: abbreviation, matchCase: matchCase, except: macroID) {
-            return "“\(other.displayName)” uses this abbreviation too."
+            // Macros go by their abbreviation, so name the other one by what it types.
+            let firstLine = other.text.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
+            let types = firstLine.count > 40 ? firstLine.prefix(40) + "…" : firstLine
+            let which = types.isEmpty ? "another macro" : "the macro that types “\(types)”"
+            return ("Already used", "Already used by \(which). Typing it would set off either one.")
         }
         return nil
     }
