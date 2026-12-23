@@ -116,6 +116,25 @@ enum AbbreviationMatcher {
         return best
     }
 
+    /// When `match` finds nothing but the buffer still ends with one of the abbreviations
+    /// (ignoring case), what was typed and why it didn't fire, for the expansion log.
+    static func nearMiss(in buffer: String, entries: [AbbreviationEntry]) -> (typed: String, reason: String)? {
+        for entry in entries {
+            let abbreviation = entry.abbreviation
+            guard !abbreviation.isEmpty, buffer.count >= abbreviation.count else { continue }
+            let typed = String(buffer.suffix(abbreviation.count))
+            guard typed.compare(abbreviation, options: .caseInsensitive) == .orderedSame else { continue }
+            if !entry.macro.fires(on: typed, for: abbreviation) {
+                return (typed, "Match case is on for “\(abbreviation)”, and it was typed “\(typed)”.")
+            }
+            if startsWithWordCharacter(abbreviation), let previous = buffer.dropLast(abbreviation.count).last,
+               isWordCharacter(previous) {
+                return (typed, "It came right after a letter or number, so it counts as part of a longer word.")
+            }
+        }
+        return nil
+    }
+
     /// Macros whose abbreviation starts with the word being typed (at least
     /// `minimumLength` characters), best first. The same whole-word rule as `match`
     /// applies, and nothing is suggested right after a backslash. Returns nil when

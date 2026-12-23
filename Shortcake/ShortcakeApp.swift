@@ -95,6 +95,7 @@ private struct MenuContent: View {
         Button("Edit Macros…") { controller.windows.show(.editor) }
         Button("Settings…") { controller.windows.show(.settings) }
             .keyboardShortcut(",")
+        Button("Show Expansion Log…") { controller.windows.show(.log) }
         Button(updateTitle, action: showUpdate)
         Divider()
         Button("Quit Shortcake") { NSApp.terminate(nil) }

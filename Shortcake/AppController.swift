@@ -19,11 +19,13 @@ final class AppController {
     @ObservationIgnored private(set) lazy var suggestions = SuggestionController()
     @ObservationIgnored private(set) lazy var windows = WindowManager(controller: self)
     @ObservationIgnored let updater = Updater()
+    @ObservationIgnored let expansionLog = ExpansionLog()
 
     var isPaused = false {
         didSet {
             monitor.reset()
             refreshHotKeys()
+            expansionLog.add(isPaused ? "Macros paused: nothing expands until you turn them back on." : "Macros back on.", isProblem: isPaused)
         }
     }
 
@@ -41,6 +43,8 @@ final class AppController {
     @ObservationIgnored private var frontmostBundleID: String?
     @ObservationIgnored private var frontmostPID: pid_t = 0
     @ObservationIgnored private var hotKeysBlocked = false
+    /// So a keyboard watcher that keeps failing to start is noted in the log once, not every check.
+    @ObservationIgnored private var watcherFailureLogged = false
 
     private init() {}
 
@@ -80,7 +84,13 @@ final class AppController {
         // couldn't start gets another try instead of macros silently not working.
         permissions.onCheck = { [weak self] trusted in
             guard let self, trusted != monitor.isRunning else { return }
-            if trusted { monitor.start() } else { monitor.stop() }
+            if !trusted {
+                monitor.stop()
+                expansionLog.add("Accessibility permission is off, so Shortcake can't see typing. Turn it on in System Settings › Privacy & Security › Accessibility.", isProblem: true)
+            } else if !monitor.start(), !watcherFailureLogged {
+                watcherFailureLogged = true
+                expansionLog.add("The keyboard watcher couldn't start; Shortcake keeps trying every few seconds.", isProblem: true)
+            }
         }
         permissions.startWatching()
         if permissions.isTrusted {
@@ -146,6 +156,9 @@ final class AppController {
         frontmostBundleID = bundleID
         frontmostPID = pid
         monitor.reset()
+        if isFrontmostBlocked {
+            expansionLog.add("This app is in Settings › Blocked Apps, so abbreviations and shortcuts are off while it's in front.", isProblem: true)
+        }
         if isFrontmostBlocked != hotKeysBlocked { refreshHotKeys() }
     }
 

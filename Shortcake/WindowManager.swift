@@ -8,6 +8,7 @@ enum AppWindow {
     case editor
     case settings
     case update
+    case log
 }
 
 /// Opens the editor and settings windows.
@@ -74,6 +75,14 @@ final class WindowManager: NSObject, NSWindowDelegate {
             window.contentMinSize = NSSize(width: 440, height: 300)
             window.setContentSize(NSSize(width: 520, height: 460))
             window.setFrameAutosaveName("ShortcakeUpdate")
+        case .log:
+            let hosting = NSHostingController(rootView: AnyView(ExpansionLogView().environment(controller)))
+            window = NSWindow(contentViewController: hosting)
+            window.styleMask = [.titled, .closable, .resizable, .miniaturizable]
+            window.title = "Expansion Log"
+            window.contentMinSize = NSSize(width: 460, height: 300)
+            window.setContentSize(NSSize(width: 620, height: 520))
+            window.setFrameAutosaveName("ShortcakeExpansionLog")
         }
         // The window's size is ours, not SwiftUI's. Letting the hosting controller
         // resize the window to fit its content (sizingOptions) can loop forever on

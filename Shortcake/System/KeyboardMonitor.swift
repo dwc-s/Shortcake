@@ -46,6 +46,9 @@ final class KeyboardMonitor {
     private var isExpanding = false
     /// Numbers expansions, so a late "finished" from an earlier one is ignored.
     private var expansionNumber = 0
+    /// The expansion log's entry for the expansion under way.
+    private var expansionLogID: UUID?
+    private var log: ExpansionLog { controller.expansionLog }
 
     init(controller: AppController) {
         self.controller = controller
@@ -93,6 +96,7 @@ final class KeyboardMonitor {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // macOS paused the tap, so we may have missed key presses: forget what was typed.
             reset()
+            log.add("macOS paused Shortcake's keyboard watcher for a moment, so it forgot what had just been typed. It's back on.", isProblem: true)
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return true
         case .keyDown:
@@ -135,8 +139,9 @@ final class KeyboardMonitor {
 
         if keyCode == kVK_Delete, !isCommandLike, !flags.contains(.maskAlternate), let undo = pendingUndo {
             reset()
-            let number = beginExpansion()
-            controller.runner.undo(undo) { [weak self] in self?.postFence(number) }
+            let logID = log.add("Delete right after an expansion: undoing it")
+            let number = beginExpansion(logID: logID)
+            controller.runner.undo(undo, logID: logID) { [weak self] in self?.postFence(number) }
             return false
         }
         pendingUndo = nil
@@ -157,6 +162,7 @@ final class KeyboardMonitor {
             return true
         case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Tab:
             let expanded = canExpand && (event.copy().map { expandIfMatched(ending: .key($0)) } ?? false)
+            if !expanded, let copy = event.copy() { logNearMiss(ending: .key(copy), optionHeld: !canExpand) }
             buffer = ""
             endWord()
             return !expanded
@@ -189,6 +195,7 @@ final class KeyboardMonitor {
                     endWord()
                     return false
                 }
+                logNearMiss(ending: .character(character), optionHeld: !canExpand, notLast: !isLast)
                 if character.isWhitespace { endWord() }
             }
             buffer.append(character)
@@ -217,7 +224,7 @@ final class KeyboardMonitor {
             let match = AbbreviationMatch(macro: item.macro, typed: list.typed, abbreviation: item.abbreviation)
             buffer = ""
             endWord()
-            startExpansion(match, ending: .none)
+            startExpansion(match, ending: .none, title: "\(list.typed) + Tab in the suggestion list: expanding \(item.abbreviation)")
         default:
             return false
         }
@@ -250,18 +257,35 @@ final class KeyboardMonitor {
         guard let match = AbbreviationMatcher.match(in: buffer, entries: controller.store.abbreviationEntries)
         else { return false }
         if match.isEscaped {
-            let number = beginExpansion()
-            controller.runner.removeEscape(match, ending: ending) { [weak self] in self?.postFence(number) }
+            let logID = log.add("\\\(match.typed) + \(ExpansionLog.describe(ending)): leaving it as typed (backslash)")
+            let number = beginExpansion(logID: logID)
+            controller.runner.removeEscape(match, ending: ending, logID: logID) { [weak self] in self?.postFence(number) }
         } else {
-            startExpansion(match, ending: ending)
+            startExpansion(match, ending: ending, title: "\(match.typed) + \(ExpansionLog.describe(ending)): expanding")
         }
         return true
     }
 
-    private func startExpansion(_ match: AbbreviationMatch, ending: WordEnd) {
+    /// Notes in the log why one of the abbreviations, just typed and ended, didn't expand.
+    /// Other words are never noted.
+    private func logNearMiss(ending: WordEnd, optionHeld: Bool, notLast: Bool = false) {
+        let entries = controller.store.abbreviationEntries
+        let ended = ExpansionLog.describe(ending)
+        if optionHeld || notLast, let match = AbbreviationMatcher.match(in: buffer, entries: entries), !match.isEscaped {
+            let reason = optionHeld
+                ? "⌥ was held, and keys typed with ⌥ never set off an abbreviation."
+                : "That key typed two characters at once (an accent key?), and only a key's last character can set one off."
+            log.add("\(match.typed) + \(ended): not expanded. \(reason)", isProblem: true)
+        } else if let miss = AbbreviationMatcher.nearMiss(in: buffer, entries: entries) {
+            log.add("\(miss.typed) + \(ended): not expanded. \(miss.reason)", isProblem: true)
+        }
+    }
+
+    private func startExpansion(_ match: AbbreviationMatch, ending: WordEnd, title: String) {
         let pressesAtStart = keyPressCount
-        let number = beginExpansion()
-        controller.runner.expand(match, ending: ending) { [weak self] undo in
+        let logID = log.add(title)
+        let number = beginExpansion(logID: logID)
+        controller.runner.expand(match, ending: ending, logID: logID) { [weak self] undo in
             guard let self else { return }
             // Only offer undo if Delete would be the very next key press. (Keys held
             // back meanwhile don't count yet: if the first is Delete, it undoes.)
@@ -271,17 +295,19 @@ final class KeyboardMonitor {
     }
 
     /// From now until the expansion's own key presses have all gone by, the user's are held back.
-    private func beginExpansion() -> Int {
+    private func beginExpansion(logID: UUID?) -> Int {
         expansionNumber += 1
         let number = expansionNumber
         isExpanding = true
+        expansionLogID = logID
         // A safety net, so the keyboard is never held for long even if the fence never
         // comes back. Time spent in our {input:…} prompt doesn't count.
         Task { [weak self] in
             repeat {
                 try? await Task.sleep(for: .seconds(3))
             } while FloatingPanel.isOwnPanelKey
-            self?.finishExpansion(number)
+            guard let self, finishExpansion(number) else { return }
+            log.note(logID, "Let held-back keys go after 3 seconds: the end-of-expansion marker never came back.", isProblem: true)
         }
         return number
     }
@@ -293,7 +319,10 @@ final class KeyboardMonitor {
     private func postFence(_ number: Int) {
         // A modifier event that leaves the modifiers as they are, so it changes nothing
         // even if it ever got past us. (macOS drops key presses of unused keys.)
-        guard isRunning, let event = CGEvent(source: nil) else { return finishExpansion(number) }
+        guard isRunning, let event = CGEvent(source: nil) else {
+            finishExpansion(number)
+            return
+        }
         event.type = .flagsChanged
         event.flags = CGEventSource.flagsState(.combinedSessionState)
         event.setIntegerValueField(.eventSourceUserData, value: fenceMarker | Int64(number))
@@ -302,11 +331,15 @@ final class KeyboardMonitor {
 
     /// Sends on the held-back key presses, in order, after the expansion's own. They come
     /// back through the tap like any other typing, so they can set off abbreviations too.
-    private func finishExpansion(_ number: Int) {
-        guard isExpanding, number == expansionNumber else { return }
+    @discardableResult
+    private func finishExpansion(_ number: Int) -> Bool {
+        guard isExpanding, number == expansionNumber else { return false }
         isExpanding = false
         let keys = heldKeys
         heldKeys = []
+        if !keys.isEmpty {
+            log.note(expansionLogID, "Held back \(keys.count) key \(keys.count == 1 ? "press" : "presses") typed meanwhile, and sent \(keys.count == 1 ? "it" : "them") on after.")
+        }
         for key in keys {
             key.post(tap: .cghidEventTap)
             if let up = key.copy() {
@@ -314,6 +347,7 @@ final class KeyboardMonitor {
                 up.post(tap: .cghidEventTap)
             }
         }
+        return true
     }
 }
 

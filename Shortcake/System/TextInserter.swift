@@ -72,10 +72,17 @@ final class TextInserter {
     /// The user's clipboard, saved while one of our pastes is on it, and the timer that puts it back.
     private var pendingRestore: (snapshot: PasteboardSnapshot, task: Task<Void, Never>)?
 
+    /// How a paste went, for the expansion log: whether the app took the text, and when.
+    struct PasteResult {
+        var taken: Bool
+        var milliseconds: Int
+    }
+
     /// Puts `text` on the clipboard, presses ⌘V and returns once the app has taken the
     /// text. The user's clipboard comes back a moment later, without holding up the next
     /// expansion (fast typists can trigger another one before the restore is due).
-    func paste(_ text: String) async {
+    @discardableResult
+    func paste(_ text: String) async -> PasteResult {
         let pasteboard = NSPasteboard.general
         let snapshot: PasteboardSnapshot
         if let pendingRestore, pasteboard.changeCount == pendingRestore.snapshot.changeCountAfterPaste {
@@ -110,10 +117,13 @@ final class TextInserter {
         // then (the user's next keys, the arrows for {cursor}, the next paste replacing the
         // clipboard) would get there first. The app asks for the text as it pastes, so wait
         // for that, but not for long: some apps never paste.
-        let deadline = ContinuousClock.now + clipboardRestoreDelay
+        let started = ContinuousClock.now
+        let deadline = started + clipboardRestoreDelay
         while !provider.wasTaken, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(5))
         }
+        let waited = ContinuousClock.now - started
+        return PasteResult(taken: provider.wasTaken, milliseconds: Int(waited.components.seconds * 1000 + waited.components.attoseconds / 1_000_000_000_000_000))
     }
 
     /// Puts the user's clipboard back now (used at quit).
